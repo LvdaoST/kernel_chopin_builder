@@ -41,7 +41,7 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
 | `integrations` | `rekernel`、`kpatch` 或两者。 |
 | `droidspaces` | 合并 `droidspaces.config` 片段。 |
 | `nomount` | 按官方非 GKI 方式把 NoMount 以 built-in 集成到 `fs/nomount`（默认开启）。 |
-| `netfilter` | 合并 `netfilter.config`：nftables、桥接 netfilter、IPv6 NAT 与常用 xt 扩展（默认开启）。 |
+| `netfilter` | 合并 `netfilter.config`：nftables、ipset、ebtables、桥接 netfilter、IPv6 NAT 与常用 xt 扩展（默认开启）。 |
 | `nomount_ref` | NoMount 分支 / 标签，留空使用 `v2.3.1`。 |
 | `sukisu_ref` | SukiSU-Nova 分支 / 提交，留空使用锁定的 `builtin-new` 提交。 |
 | `finasu_ref` | FinaSU 分支 / 标签，留空使用 `v2.0.2`。 |
@@ -77,6 +77,8 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
 iptables/conntrack/NAT/TPROXY 之上补齐：
 
 - nf_tables（`CONFIG_NF_TABLES` 及 IPv4/IPv6/inet/netdev/bridge 表）
+- ipset（全部 bitmap/hash/list 集合类型及 `NETFILTER_XT_SET`）
+- ebtables（`BRIDGE_NF_EBTABLES` 及 broute/filter/nat 表、常用匹配与目标）
 - 桥接 netfilter（`BRIDGE_NETFILTER`，用于热点/桥接防火墙）
 - IPv6 NAT / masquerade / NPT
 - 常用 xtables 扩展：addrtype、connbytes、connlabel、recent、sctp、dccp、cpu、
