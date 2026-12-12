@@ -54,6 +54,10 @@ on:
         description: Enable NoMount VFS path redirection (non-GKI built-in)
         type: boolean
         default: true
+      netfilter:
+        description: Enable extended NETFILTER (nftables/bridge/IPv6 NAT/xt modules)
+        type: boolean
+        default: true
       nomount_ref:
         description: 'NoMount ref to integrate (defaults to v2.3.1)'
         type: string
@@ -184,6 +188,7 @@ jobs:
           SUSFS: ${{ inputs.susfs }}
           DROIDSPACES: ${{ inputs.droidspaces }}
           NOMOUNT: ${{ inputs.nomount }}
+          NETFILTER: ${{ inputs.netfilter }}
           BAKASU_REF: ${{ inputs.bakasu_ref }}
         run: |
           bash scripts/build-chopin-family.sh "$DEVICE" "$MANAGER" "$RUNNER_TEMP/kernel-out" 2>&1 |

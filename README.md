@@ -9,7 +9,7 @@ GitHub Actions 工作流功能，但构建用的内核源码不再来自本仓�
 
 - `.github/workflows/chopin-ares-kernel.yml`
   基础构建：`stock` / `bakasu` / `sukisu` / `finasu`，独立 SUSFS 开关，可选
-  Droidspaces / NoMount，上传 `Image.gz-dtb`。
+  Droidspaces / NoMount / 扩展 NETFILTER，上传 `Image.gz-dtb`。
 - `.github/workflows/build-kernel-features.yml`
   完整构建：Re:Kernel、KPatch-Next（含 KPM 嵌入）、NoMount、AnyKernel3 打包并发布到
   `latest-ak3` release。
@@ -41,6 +41,7 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
 | `integrations` | `rekernel`、`kpatch` 或两者。 |
 | `droidspaces` | 合并 `droidspaces.config` 片段。 |
 | `nomount` | 按官方非 GKI 方式把 NoMount 以 built-in 集成到 `fs/nomount`（默认开启）。 |
+| `netfilter` | 合并 `netfilter.config`：nftables、桥接 netfilter、IPv6 NAT 与常用 xt 扩展（默认开启）。 |
 | `nomount_ref` | NoMount 分支 / 标签，留空使用 `v2.3.1`。 |
 | `sukisu_ref` | SukiSU-Nova 分支 / 提交，留空使用锁定的 `builtin-new` 提交。 |
 | `finasu_ref` | FinaSU 分支 / 标签，留空使用 `v2.0.2`。 |
@@ -69,6 +70,18 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
   `struct selinux_policy`、`selinux_state.policy_mutex`、`status_page` 等 5.7+ API；
   本 4.14 厂商树仍是旧的 `selinux_ss` 布局。`manager=finasu` 会在准备阶段快速失败，
   不会产出管理器不可用的内核。
+
+## 扩展 NETFILTER
+
+`netfilter=true` 时合并 `arch/arm64/configs/netfilter.config`，在原厂已启用的
+iptables/conntrack/NAT/TPROXY 之上补齐：
+
+- nf_tables（`CONFIG_NF_TABLES` 及 IPv4/IPv6/inet/netdev/bridge 表）
+- 桥接 netfilter（`BRIDGE_NETFILTER`，用于热点/桥接防火墙）
+- IPv6 NAT / masquerade / NPT
+- 常用 xtables 扩展：addrtype、connbytes、connlabel、recent、sctp、dccp、cpu、
+  devgroup、dscp、ipcomp、nfacct、osf、rateest、realm、physdev，以及
+  audit/checksum/log/notrack/tee/tcpoptstrip 等 target
 
 ## NoMount
 

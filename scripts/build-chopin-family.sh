@@ -19,6 +19,12 @@ case "$nomount" in
     *) printf 'NOMOUNT must be true or false\n' >&2; exit 2 ;;
 esac
 
+netfilter=${NETFILTER:-true}
+case "$netfilter" in
+    true|false) ;;
+    *) printf 'NETFILTER must be true or false\n' >&2; exit 2 ;;
+esac
+
 susfs=${SUSFS:-true}
 case "$susfs" in
     true|false) ;;
@@ -81,6 +87,9 @@ fi
 if [[ "$nomount" == true ]]; then
     fragments+=(arch/arm64/configs/nomount.config)
 fi
+if [[ "$netfilter" == true ]]; then
+    fragments+=(arch/arm64/configs/netfilter.config)
+fi
 if (( ${#fragments[@]} > 0 )); then
     scripts/kconfig/merge_config.sh -m -O "$output" "$output/.config" "${fragments[@]}"
     "${kmake[@]}" olddefconfig
@@ -134,6 +143,6 @@ fi
 "${kmake[@]}" -j"$jobs" security/selinux/ init/
 "${kmake[@]}" -j"$jobs" Image.gz-dtb
 test -s "$output/arch/arm64/boot/Image.gz-dtb"
-printf 'device=%s\nmanager=%s\nsusfs=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\n' \
-    "$device" "$manager" "$susfs" "$(git rev-parse HEAD)" "$bakasu_commit" "$droidspaces" "$nomount" \
+printf 'device=%s\nmanager=%s\nsusfs=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\n' \
+    "$device" "$manager" "$susfs" "$(git rev-parse HEAD)" "$bakasu_commit" "$droidspaces" "$nomount" "$netfilter" \
     > "$output/build-info.txt"

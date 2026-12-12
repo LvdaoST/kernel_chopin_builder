@@ -63,6 +63,10 @@ on:
         description: 启用 NoMount VFS 路径重定向 / Enable NoMount (non-GKI built-in)
         type: boolean
         default: true
+      netfilter:
+        description: '启用扩展 NETFILTER（nftables/桥接/IPv6 NAT/xt 扩展）/ Enable extended NETFILTER'
+        type: boolean
+        default: true
       nomount_ref:
         description: 'NoMount 版本 / NoMount ref（留空默认 v2.3.1）'
         type: string
@@ -266,6 +270,7 @@ jobs:
           SUSFS: ${{ inputs.susfs }}
           DROIDSPACES: ${{ inputs.droidspaces }}
           NOMOUNT: ${{ inputs.nomount }}
+          NETFILTER: ${{ inputs.netfilter }}
           INTEGRATIONS: ${{ inputs.integrations }}
           WERROR: ${{ inputs.strict_warnings }}
           LOCALVERSION: ${{ inputs.localversion }}
@@ -283,7 +288,7 @@ jobs:
           {
             echo '### ${{ inputs.device }} / ${{ inputs.manager }} / susfs=${{ inputs.susfs }} / ${{ inputs.integrations }}'
             echo '```'
-            grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|IKCONFIG_PROC|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|NOMOUNT|KEYS|LOCALVERSION)' \
+            grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|IKCONFIG_PROC|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|NOMOUNT|NETFILTER|NF_TABLES|BRIDGE_NETFILTER|NF_CONNTRACK|IP6_NF_NAT|KEYS|LOCALVERSION)' \
               "$RUNNER_TEMP/kernel-out/.config" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -405,6 +410,7 @@ jobs:
             echo '| integrations | ${{ inputs.integrations }} |'
             echo '| droidspaces | ${{ inputs.droidspaces }} |'
             echo '| nomount | ${{ inputs.nomount }} (${{ env.NOMOUNT_REF }}) |'
+            echo '| netfilter | ${{ inputs.netfilter }} |'
             echo '| rekernel_ref | ${{ env.REKERNEL_REF }} |'
             echo '| kpatch_ref | ${{ env.KP_REF }} |'
             echo '| kpms | ${{ inputs.kpms }} |'
@@ -441,6 +447,7 @@ jobs:
             echo '| integrations | ${{ inputs.integrations }} |'
             echo '| droidspaces | ${{ inputs.droidspaces }} |'
             echo '| nomount | ${{ inputs.nomount }} (${{ env.NOMOUNT_REF }}) |'
+            echo '| netfilter | ${{ inputs.netfilter }} |'
             echo '| rekernel_ref | ${{ env.REKERNEL_REF }} |'
             echo '| kpatch_ref | ${{ env.KP_REF }} |'
             echo '| kpms | ${{ inputs.kpms }} |'

@@ -26,6 +26,12 @@ case "$nomount" in
     *) printf 'NOMOUNT must be true or false\n' >&2; exit 2 ;;
 esac
 
+netfilter=${NETFILTER:-true}
+case "$netfilter" in
+    true|false) ;;
+    *) printf 'NETFILTER must be true or false\n' >&2; exit 2 ;;
+esac
+
 susfs=${SUSFS:-true}
 case "$susfs" in
     true|false) ;;
@@ -96,6 +102,9 @@ if [[ "$droidspaces" == true ]]; then
 fi
 if [[ "$nomount" == true ]]; then
     fragments+=(arch/arm64/configs/nomount.config)
+fi
+if [[ "$netfilter" == true ]]; then
+    fragments+=(arch/arm64/configs/netfilter.config)
 fi
 # integrations is a "+"-separated list, so translate it into a comma list
 # before glob matching; "rekernel+kpatch" must match both patterns.
@@ -233,9 +242,9 @@ test -s "$output/arch/arm64/boot/Image.gz-dtb"
 
 kernel_release=$(cat "$output/include/config/kernel.release" 2>/dev/null || echo unknown)
 {
-    printf 'device=%s\nmanager=%s\nsusfs=%s\nintegrations=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nkernel_release=%s\nlocalversion=%s\n' \
+    printf 'device=%s\nmanager=%s\nsusfs=%s\nintegrations=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\nkernel_release=%s\nlocalversion=%s\n' \
         "$device" "$manager" "$susfs" "$integrations" "$(git rev-parse HEAD)" "$root_commit" "$droidspaces" \
-        "$nomount" "$kernel_release" "$localversion"
+        "$nomount" "$netfilter" "$kernel_release" "$localversion"
     grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|THREAD_INFO_IN_TASK|NOMOUNT|KEYS|LOCALVERSION)=' \
         "$output/.config" | sort
 } > "$output/build-info.txt"
