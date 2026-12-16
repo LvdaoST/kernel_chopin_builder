@@ -163,10 +163,10 @@ index 185557c..a189e95 100644
  
  struct patch_text_info {
 diff --git a/kernel/include/klog.h b/kernel/include/klog.h
-index a934027..31718ab 100644
+index a934027..b267ca4 100644
 --- a/kernel/include/klog.h
 +++ b/kernel/include/klog.h
-@@ -2,6 +2,15 @@
+@@ -2,6 +2,19 @@
  #define __KSU_H_KLOG
  
  #include <linux/printk.h>
@@ -178,6 +178,10 @@ index a934027..31718ab 100644
 +
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0) && !defined(TWA_RESUME)
 +#define TWA_RESUME true
++#endif
++
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 16, 0)
++typedef unsigned int __poll_t;
 +#endif
  
  #ifdef pr_fmt
@@ -204,6 +208,18 @@ index ed70865..9ef169a 100644
  extern bool ksu_no_custom_rc;
  
  static inline int startswith(char *s, char *prefix)
+diff --git a/kernel/infra/event_queue.h b/kernel/infra/event_queue.h
+index b12f8c3..6846bb3 100644
+--- a/kernel/infra/event_queue.h
++++ b/kernel/infra/event_queue.h
+@@ -9,6 +9,7 @@
+ #include <linux/spinlock.h>
+ #include <linux/types.h>
+ #include <linux/wait.h>
++#include "klog.h"
+ 
+ #define KSU_EVENT_RECORD_FLAG_INTERNAL (1U << 0)
+ #define KSU_EVENT_QUEUE_TYPE_DROPPED ((__u16)0xFFFF)
 diff --git a/kernel/infra/file_wrapper.c b/kernel/infra/file_wrapper.c
 index d23a465..3a6e6dd 100644
 --- a/kernel/infra/file_wrapper.c
@@ -386,6 +402,18 @@ index a9d2b63..a4c5c15 100644
  #endif
  }
 +#endif
+diff --git a/kernel/policy/uid_policy.c b/kernel/policy/uid_policy.c
+index bbbc960..7abbf7c 100644
+--- a/kernel/policy/uid_policy.c
++++ b/kernel/policy/uid_policy.c
+@@ -11,6 +11,7 @@
+ 
+ #include "policy/allowlist.h"
+ #include "policy/uid_policy.h"
++#include "klog.h" // IWYU pragma: keep
+ #include "uapi/supercall.h"
+ 
+ DEFINE_MUTEX(ksu_uid_policy_mutex);
 diff --git a/kernel/selinux/rules.c b/kernel/selinux/rules.c
 index 569ab15..c02cd34 100644
 --- a/kernel/selinux/rules.c
