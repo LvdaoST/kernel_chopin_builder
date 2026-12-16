@@ -21,6 +21,35 @@ index d533503..7f4a105 100644
  
  void ksu_handle_vfs_fstat(int fd, loff_t *size)
  {
+diff --git a/kernel/feature/netisolate.c b/kernel/feature/netisolate.c
+index a3bdb0b..3a2dcac 100644
+--- a/kernel/feature/netisolate.c
++++ b/kernel/feature/netisolate.c
+@@ -1,4 +1,5 @@
+ #include <linux/types.h>
++#include <linux/version.h>
+ #include <linux/byteorder/little_endian.h>
+ #include <linux/compiler.h>
+ #include <linux/cred.h>
+@@ -727,6 +728,10 @@ static void ni_clear_events_locked(void)
+ 
+ int __init ksu_netisolate_init(void)
+ {
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 17, 0)
++    pr_info("netisolate: unavailable on pre-4.17 syscall ABI\n");
++    return -ENODEV;
++#else
+     mutex_lock(&ni_lifecycle_lock);
+     if (ni_supported) {
+         mutex_unlock(&ni_lifecycle_lock);
+@@ -747,6 +752,7 @@ int __init ksu_netisolate_init(void)
+     mutex_unlock(&ni_lifecycle_lock);
+     pr_info("netisolate: event=init result=ok compat=%u flags=0x%x\n", ni_compat_supported, NI_SUPPORTED_FLAGS);
+     return 0;
++#endif
+ }
+ 
+ void ksu_netisolate_exit(void)
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
 index c504ad6..c87373a 100644
 --- a/kernel/feature/selinux_hide.c
@@ -162,6 +191,30 @@ index 185557c..a189e95 100644
  #endif
  
  struct patch_text_info {
+diff --git a/kernel/include/arch.h b/kernel/include/arch.h
+index af33745..879fee8 100644
+--- a/kernel/include/arch.h
++++ b/kernel/include/arch.h
+@@ -22,12 +22,19 @@
+ #define __PT_IP_REG pc
+ #define __PT_ORIG_SYSCALL_REG regs[8]
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 17, 0)
++#define REBOOT_SYMBOL "sys_reboot"
++#define SYS_READ_SYMBOL "sys_read"
++#define SYS_EXECVE_SYMBOL "sys_execve"
++#define SYS_FSTAT_SYMBOL "sys_newfstat"
++#else
+ #define REBOOT_SYMBOL "__arm64_sys_reboot"
+ #define SYS_READ_SYMBOL "__arm64_sys_read"
+ #define SYS_EXECVE_SYMBOL "__arm64_sys_execve"
+ // https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/scripts/syscalltbl.sh;l=57;drc=9142be9e6443fd641ca37f820efe00d9cd890eb1
+ // https://cs.android.com/android/kernel/superproject/+/common-android-mainline:common/scripts/syscall.tbl;l=104;drc=b36d4b6aa88ef039647228b98c59a875e92f8c8e
+ #define SYS_FSTAT_SYMBOL "__arm64_sys_newfstat"
++#endif
+ 
+ #elif defined(__x86_64__)
+ 
 diff --git a/kernel/include/klog.h b/kernel/include/klog.h
 index a934027..b267ca4 100644
 --- a/kernel/include/klog.h
@@ -208,6 +261,44 @@ index ed70865..9ef169a 100644
  extern bool ksu_no_custom_rc;
  
  static inline int startswith(char *s, char *prefix)
+diff --git a/kernel/include/util.h b/kernel/include/util.h
+index d41b42e..975c7e5 100644
+--- a/kernel/include/util.h
++++ b/kernel/include/util.h
+@@ -31,6 +31,15 @@ static_assert(1 == 0, "Unsupported architecture!");
+  *
+  * usage: ksyscall(close, fd);
+  */
++#if defined(__aarch64__) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 17, 0)
++#define ksyscall_0(name) ((long)sys_##name())
++#define ksyscall_1(name, a) ((long)sys_##name(a))
++#define ksyscall_2(name, a, b) ((long)sys_##name(a, b))
++#define ksyscall_3(name, a, b, c) ((long)sys_##name(a, b, c))
++#define ksyscall_4(name, a, b, c, d) ((long)sys_##name(a, b, c, d))
++#define ksyscall_5(name, a, b, c, d, e) ((long)sys_##name(a, b, c, d, e))
++#define ksyscall_6(name, a, b, c, d, e, f) ((long)sys_##name(a, b, c, d, e, f))
++#else
+ #define __ksyscall(name, a, b, c, d, e, f)                                                                             \
+     ({                                                                                                                 \
+         extern long KSU_SYS_PREFIX(name)(const struct pt_regs *);                                                      \
+@@ -52,6 +61,7 @@ static_assert(1 == 0, "Unsupported architecture!");
+ #define ksyscall_4(name, a, b, c, d) __ksyscall(name, a, b, c, d, 0, 0)
+ #define ksyscall_5(name, a, b, c, d, e) __ksyscall(name, a, b, c, d, e, 0)
+ #define ksyscall_6(name, a, b, c, d, e, f) __ksyscall(name, a, b, c, d, e, f)
++#endif
+ 
+ #define __ksyscall_arg_n(_1, _2, _3, _4, _5, _6, _7, N, ...) N
+ #define __ksyscall_count_args(...) __ksyscall_arg_n(__VA_ARGS__, 6, 5, 4, 3, 2, 1, 0)
+diff --git a/kernel/infra/event_queue.c b/kernel/infra/event_queue.c
+index 7d322d7..582f03a 100644
+--- a/kernel/infra/event_queue.c
++++ b/kernel/infra/event_queue.c
+@@ -1,4 +1,5 @@
+ #include <linux/ktime.h>
++#include <linux/timekeeping.h>
+ #include <linux/list.h>
+ #include <linux/mutex.h>
+ #include <linux/overflow.h>
 diff --git a/kernel/infra/event_queue.h b/kernel/infra/event_queue.h
 index b12f8c3..6846bb3 100644
 --- a/kernel/infra/event_queue.h
