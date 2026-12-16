@@ -614,6 +614,18 @@ index e3f3a02..657b145 100644
          fsnotify_put_mark(m);
          return -EINVAL;
      }
+diff --git a/kernel/policy/allowlist.c b/kernel/policy/allowlist.c
+index 0aa3c5f..68edb90 100644
+--- a/kernel/policy/allowlist.c
++++ b/kernel/policy/allowlist.c
+@@ -10,6 +10,7 @@
+ #include <linux/kernel.h>
+ #include <linux/list.h>
+ #include <linux/printk.h>
++#include <linux/sched/task.h>
+ #include <linux/slab.h>
+ #include <linux/types.h>
+ #include <linux/version.h>
 diff --git a/kernel/policy/uid_policy.c b/kernel/policy/uid_policy.c
 index bbbc960..7abbf7c 100644
 --- a/kernel/policy/uid_policy.c
