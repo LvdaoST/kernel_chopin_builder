@@ -626,6 +626,35 @@ index 0aa3c5f..68edb90 100644
  #include <linux/slab.h>
  #include <linux/types.h>
  #include <linux/version.h>
+diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
+index ae8b84d..d67ea4f 100644
+--- a/kernel/policy/app_profile.c
++++ b/kernel/policy/app_profile.c
+@@ -64,7 +64,15 @@ void setup_groups(struct root_profile *profile, struct cred *cred)
+     put_group_info(group_info);
+ }
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
+ void seccomp_filter_release(struct task_struct *tsk);
++#define ksu_seccomp_filter_release seccomp_filter_release
++#else
++static inline void ksu_seccomp_filter_release(struct task_struct *tsk)
++{
++    put_seccomp_filter(tsk);
++}
++#endif
+ 
+ // https://cs.android.com/android/_/android/kernel/common/+/5346453405bf12d7ed6003f45dd47b71744fe1be
+ // Some 15-6.6 kernel have this backport while others don't have, e.g. Pixel 10
+@@ -118,7 +126,7 @@ static void disable_seccomp(void)
+     fake->sighand = NULL;
+ #endif
+ 
+-    seccomp_filter_release(fake);
++    ksu_seccomp_filter_release(fake);
+     kfree(fake);
+ }
+ 
 diff --git a/kernel/policy/uid_policy.c b/kernel/policy/uid_policy.c
 index bbbc960..7abbf7c 100644
 --- a/kernel/policy/uid_policy.c
