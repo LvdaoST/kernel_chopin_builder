@@ -638,6 +638,22 @@ index bbbc960..7abbf7c 100644
  #include "uapi/supercall.h"
  
  DEFINE_MUTEX(ksu_uid_policy_mutex);
+diff --git a/kernel/runtime/ksud_integration.c b/kernel/runtime/ksud_integration.c
+index b741a97..d570399 100644
+--- a/kernel/runtime/ksud_integration.c
++++ b/kernel/runtime/ksud_integration.c
+@@ -34,6 +34,11 @@
+ #include "hook/syscall_event_bridge.h"
+ #include "preinit/preinit.h"
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0)
++#define copy_from_user_nofault(dst, src, size) probe_user_read(dst, src, size)
++#define copy_to_user_nofault(dst, src, size) probe_user_write(dst, src, size)
++#endif
++
+ #ifdef CONFIG_KSU_SUSFS
+ #ifdef CONFIG_KSU_HOOK_SUSFS_INLINE
+ DEFINE_STATIC_KEY_TRUE(ksu_is_input_hook_enabled);
 diff --git a/kernel/selinux/rules.c b/kernel/selinux/rules.c
 index 569ab15..c02cd34 100644
 --- a/kernel/selinux/rules.c
