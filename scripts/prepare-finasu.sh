@@ -3,10 +3,12 @@
 # Wire FinaSU into the kernel tree with the upstream setup script.
 set -euo pipefail
 
-ref=${1:-${FINASU_REF:-v2.0.2}}
+ref=${1:-${FINASU_REF:-v2.0.6}}
 repo=${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}
+legacy_patch=${FINASU_LEGACY_SELINUX_PATCH:-patches/finasu-v2.0.6-4.14-legacy-selinux.patch}
 
 cd "$(dirname "$0")/.."
+repo_root=$PWD
 [[ -d drivers ]] || { printf 'FinaSU: drivers/ not found, run at the kernel tree root\n' >&2; exit 1; }
 dir=${FINASU_DIR:-$PWD/FinaSU}
 
@@ -18,14 +20,26 @@ fi
 git -C "$dir" fetch --depth=1 origin "$ref"
 git -C "$dir" checkout --quiet --detach FETCH_HEAD
 
-# FinaSU's built-in integration expects the Linux 5.7+ SELinux policy API
-# (struct selinux_policy, selinux_state.policy_mutex/status_page). This 4.14
-# vendor tree still uses the older selinux_ss layout, so refuse early instead
-# of producing a kernel whose manager cannot work.
+# FinaSU's upstream SELinux integration targets the Linux 5.7+ policy API
+# (struct selinux_policy). This 4.14 vendor tree still uses the older
+# selinux_ss layout, so apply the compatibility patch that adds legacy
+# sepolicy paths and disables the 5.7+-only SELinux hide runtime.
 if ! grep -q 'struct selinux_policy' security/selinux/include/security.h 2>/dev/null; then
-    printf 'FinaSU %s requires the Linux 5.7+ SELinux policy API; this kernel does not provide it.\n' "$ref" >&2
-    printf 'Use manager=stock|bakasu|sukisu on 4.14, or port FinaSU SELinux support first.\n' >&2
-    exit 1
+    patch_file=$legacy_patch
+    case "$patch_file" in
+        /*) ;;
+        *) patch_file="$repo_root/$patch_file" ;;
+    esac
+    [[ -f "$patch_file" ]] ||
+        { printf 'FinaSU: legacy SELinux patch not found: %s\n' "$patch_file" >&2; exit 1; }
+    if ! git -C "$dir" apply --reverse --check "$patch_file" 2>/dev/null; then
+        if ! git -C "$dir" apply "$patch_file"; then
+            printf 'FinaSU %s is not compatible with the pinned legacy SELinux patch.\n' "$ref" >&2
+            printf 'Use finasu_ref=v2.0.6 or update %s for this upstream revision.\n' "$legacy_patch" >&2
+            exit 1
+        fi
+    fi
+    printf 'FinaSU: applied legacy SELinux compatibility patch for pre-5.7 kernel\n'
 fi
 
 # FinaSU targets newer kernels. This 4.14 tree lacks two types/macros the

@@ -20,7 +20,7 @@ case "$manager" in
             "${SUKISU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}"
         ;;
     finasu)
-        bash scripts/prepare-finasu.sh "${FINASU_REF:-v2.0.2}"
+        bash scripts/prepare-finasu.sh "${FINASU_REF:-v2.0.6}"
         ;;
     *)
         printf 'Unsupported KSU manager: %s\n' "$manager" >&2

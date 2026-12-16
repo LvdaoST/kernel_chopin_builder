@@ -44,7 +44,7 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
 | `netfilter` | 合并 `netfilter.config`：nftables、ipset、ebtables、桥接 netfilter、IPv6 NAT 与常用 xt 扩展（默认开启）。 |
 | `nomount_ref` | NoMount 分支 / 标签，留空使用 `v2.3.1`。 |
 | `sukisu_ref` | SukiSU-Nova 分支 / 提交，留空使用锁定的 `builtin-new` 提交。 |
-| `finasu_ref` | FinaSU 分支 / 标签，留空使用 `v2.0.2`。 |
+| `finasu_ref` | FinaSU 分支 / 标签，留空使用 `v2.0.6`。 |
 | `manager_sign_size/hash` | 覆盖管理器证书大小 / SHA-256；FinaSU 默认从对应 release APK 自动解析。 |
 | `kernel_ref` | 源码分支 / 标签，留空使用 `chopin_16`。 |
 | `localversion` | 自定义内核名后缀。 |
@@ -55,7 +55,7 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
 | --- | --- | --- |
 | `bakasu` | fork 内置 BakaSU 子模块 | `CONFIG_KSU_SUSFS=y`（关闭时走 manual hook） |
 | `sukisu` | `SukiSU-Nova/SukiSU-Nova` `builtin-new` | `CONFIG_KSU_SUSFS=y` + `KSU_SUSFS_INLINE_HOOK=y`；关闭 SUSFS 时用 `KSU_TAMPER_SYSCALL_TABLE=y` |
-| `finasu` | `LyraVoid/FinaSU` | `CONFIG_KSU_SUSFS=y` + `KSU_HOOK_TRACEPOINT=y`；需要 5.7+ SELinux policy API |
+| `finasu` | `LyraVoid/FinaSU` `v2.0.6` | `CONFIG_KSU_SUSFS=y` + `KSU_HOOK_TRACEPOINT=y`；4.14 使用兼容补丁 |
 
 - 三者的 `drivers/kernelsu`、`CONFIG_KSU` 命名空间互斥，因此**一次构建只能选一个管理器**。
 - 多管理器支持使用各管理器自身机制：BakaSU 的 `KSU_MULTI_MANAGER_SUPPORT`、SukiSU 的
@@ -66,10 +66,12 @@ defconfig、驱动、Binder 等内核代码始终来自 fork。
 - **FinaSU**：构建时从对应 release APK 解析管理器证书并注入
   `KSU_EXPECTED_SIZE/HASH`（也可手动覆盖），并执行 `headers_install` +
   `KSU_REQUIRE_PREINIT=1`；取不到 release 且未提供覆盖值会直接失败。
-- **FinaSU 与 4.14**：FinaSU v2.0.2 的 `selinux/rules.c` / `selinux_hide.c` 使用
+- **FinaSU 与 4.14**：上游 v2.0.6 的 `selinux/rules.c` / `selinux_hide.c` 仍默认使用
   `struct selinux_policy`、`selinux_state.policy_mutex`、`status_page` 等 5.7+ API；
-  本 4.14 厂商树仍是旧的 `selinux_ss` 布局。`manager=finasu` 会在准备阶段快速失败，
-  不会产出管理器不可用的内核。
+  本 4.14 厂商树是旧 `selinux_ss` 布局。构建时会在旧内核上自动应用
+  `patches/finasu-v2.0.6-4.14-legacy-selinux.patch`，为 policy 规则增删提供旧布局路径；
+  5.7+ 专属的 SELinux hide 运行时在 4.14 上会关闭并记录日志，核心 root/SUSFS 功能
+  走兼容路径。补丁按 v2.0.6 固定，升级 `finasu_ref` 时需要同步更新补丁。
 
 ## 扩展 NETFILTER
 
