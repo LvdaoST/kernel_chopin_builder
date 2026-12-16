@@ -655,10 +655,18 @@ index b741a97..d570399 100644
  #ifdef CONFIG_KSU_HOOK_SUSFS_INLINE
  DEFINE_STATIC_KEY_TRUE(ksu_is_input_hook_enabled);
 diff --git a/kernel/selinux/rules.c b/kernel/selinux/rules.c
-index 569ab15..c02cd34 100644
+index 569ab15..d35d366 100644
 --- a/kernel/selinux/rules.c
 +++ b/kernel/selinux/rules.c
-@@ -15,9 +15,9 @@
+@@ -5,6 +5,7 @@
+ #include <linux/version.h>
+ #include <linux/lockdep.h>
+ #include <linux/slab.h>
++#include <linux/stop_machine.h>
+ #include <linux/string.h>
+ 
+ #include "uapi/selinux.h"
+@@ -15,9 +16,9 @@
  #include "linux/lsm_audit.h" // IWYU pragma: keep
  #include "xfrm.h"
  
@@ -670,7 +678,7 @@ index 569ab15..c02cd34 100644
  
  #define ALL NULL
  
-@@ -45,55 +45,35 @@ static void reset_avc_cache(u32 seqno)
+@@ -45,55 +46,35 @@ static void reset_avc_cache(u32 seqno)
      selinux_status_update_policyload(&selinux_state, seqno);
  #endif
      selinux_xfrm_notify_policyload();
@@ -748,7 +756,7 @@ index 569ab15..c02cd34 100644
  
      ksu_type(db, KERNEL_SU_DOMAIN, "domain");
      ksu_permissive(db, KERNEL_SU_DOMAIN);
-@@ -175,6 +155,54 @@ void apply_kernelsu_rules()
+@@ -175,6 +156,54 @@ void apply_kernelsu_rules()
      ksu_allow(db, "zygote", "labeledfs", "filesystem", "unmount");
  #endif
  
@@ -803,7 +811,7 @@ index 569ab15..c02cd34 100644
      rcu_assign_pointer(selinux_state.policy, pol);
      synchronize_rcu();
      ksu_destroy_sepolicy(old_pol);
-@@ -184,11 +212,37 @@ void apply_kernelsu_rules()
+@@ -184,11 +213,37 @@ void apply_kernelsu_rules()
  #else
      reset_avc_cache(pol->latest_granting);
  #endif
@@ -844,7 +852,7 @@ index 569ab15..c02cd34 100644
  }
  
  #define KSU_SEPOLICY_MAX_BATCH_SIZE (8U * 1024U * 1024U)
-@@ -456,6 +510,7 @@ static int apply_one_sepolicy_cmd(struct policydb *db, const struct sepol_data *
+@@ -456,6 +511,7 @@ static int apply_one_sepolicy_cmd(struct policydb *db, const struct sepol_data *
      }
  }
  
@@ -852,7 +860,7 @@ index 569ab15..c02cd34 100644
  int handle_sepolicy(void __user *user_data, u64 data_len)
  {
      struct selinux_policy *pol, *old_pol;
-@@ -571,3 +626,126 @@ out_free:
+@@ -571,3 +627,126 @@ out_free:
  
      return ret;
  }
@@ -980,10 +988,21 @@ index 569ab15..c02cd34 100644
 +}
 +#endif
 diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
-index 569a003..a18db0b 100644
+index 569a003..1e5e4a9 100644
 --- a/kernel/selinux/sepolicy.c
 +++ b/kernel/selinux/sepolicy.c
-@@ -92,6 +92,31 @@ static u32 ksu_original_types_generation;
+@@ -5,8 +5,10 @@
+ #include "ss/policydb.h"
+ #include "ss/services.h"
+ #include <linux/gfp.h>
++#include <linux/mm.h>
+ #include <linux/printk.h>
+ #include <linux/slab.h>
++#include <linux/string.h>
+ #include <linux/version.h>
+ #include <linux/vmalloc.h>
+ 
+@@ -92,6 +94,31 @@ static u32 ksu_original_types_generation;
  
  #define avtab_for_each(avtab, cur) ksu_hash_for_each(avtab.htable, avtab.nslot, cur)
  
@@ -1015,7 +1034,7 @@ index 569a003..a18db0b 100644
  static struct avtab_node *get_avtab_node(struct policydb *db, struct avtab_key *key,
                                           struct avtab_extended_perms *xperms)
  {
-@@ -172,14 +197,14 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
+@@ -172,14 +199,14 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
  
      for (i = 0; i < db->te_avtab.nslot; i++) {
          prev = NULL;
@@ -1032,7 +1051,7 @@ index 569a003..a18db0b 100644
  
              if (db->te_avtab.nel > 0)
                  db->te_avtab.nel--;
-@@ -192,7 +217,7 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
+@@ -192,7 +219,7 @@ static bool remove_avtab_node(struct policydb *db, struct avtab_node *node)
                  // data is u32
                  shrink_size += sizeof(n->datum.u.data);
              n->next = NULL;
@@ -1041,7 +1060,7 @@ index 569a003..a18db0b 100644
              removed.nel = 1;
              avtab_destroy(&removed);
              if (db->len >= shrink_size)
-@@ -551,6 +576,7 @@ static const struct hashtab_key_params filenametr_key_params = {
+@@ -551,6 +578,7 @@ static const struct hashtab_key_params filenametr_key_params = {
  };
  #endif
  
@@ -1049,7 +1068,7 @@ index 569a003..a18db0b 100644
  static bool add_filename_trans(struct policydb *db, const char *s, const char *t, const char *c, const char *d,
                                 const char *o)
  {
-@@ -638,6 +664,83 @@ free_trans:
+@@ -638,6 +666,83 @@ free_trans:
  out:
      return false;
  }
@@ -1133,7 +1152,7 @@ index 569a003..a18db0b 100644
  
  static bool add_genfscon(struct policydb *db, const char *fs_name, const char *path, const char *context)
  {
-@@ -669,6 +772,7 @@ void *ksu_kvrealloc_compat(const void *p, size_t oldsize, size_t newsize, gfp_t
+@@ -669,6 +774,7 @@ void *ksu_kvrealloc_compat(const void *p, size_t oldsize, size_t newsize, gfp_t
  #define ksu_kvrealloc(p, new_size, old_size) ksu_kvrealloc_compat(p, old_size, new_size, GFP_KERNEL)
  #endif
  
@@ -1141,7 +1160,7 @@ index 569a003..a18db0b 100644
  static bool add_type(struct policydb *db, const char *type_name, bool attr)
  {
      struct type_datum *type = symtab_search(&db->p_types, type_name);
-@@ -742,6 +846,120 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
+@@ -742,6 +848,120 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
  #endif
      return true;
  }
@@ -1262,7 +1281,7 @@ index 569a003..a18db0b 100644
  
  static bool set_type_state(struct policydb *db, const char *type_name, bool permissive)
  {
-@@ -770,7 +988,11 @@ static bool set_type_state(struct policydb *db, const char *type_name, bool perm
+@@ -770,7 +990,11 @@ static bool set_type_state(struct policydb *db, const char *type_name, bool perm
  
  static void add_typeattribute_raw(struct policydb *db, struct type_datum *type, struct type_datum *attr)
  {
@@ -1274,7 +1293,7 @@ index 569a003..a18db0b 100644
      ebitmap_set_bit(sattr, attr->value - 1, 1);
  
      struct hashtab_node *node;
-@@ -959,6 +1181,7 @@ bool ksu_genfscon(struct policydb *db, const char *fs_name, const char *path, co
+@@ -959,6 +1183,7 @@ bool ksu_genfscon(struct policydb *db, const char *fs_name, const char *path, co
  
  // ======== sepolicy ========
  
@@ -1282,7 +1301,7 @@ index 569a003..a18db0b 100644
  void ksu_destroy_sepolicy(struct selinux_policy *pol)
  {
      policydb_destroy(&pol->policydb);
-@@ -1044,3 +1267,4 @@ out_free_data:
+@@ -1044,3 +1269,4 @@ out_free_data:
  
      return ERR_PTR(ret);
  }
@@ -1321,10 +1340,19 @@ index 57b2b82..f7ffcc5 100644
  #include <linux/sched/signal.h>
  #include <linux/slab.h>
 diff --git a/kernel/supercall/dispatch.c b/kernel/supercall/dispatch.c
-index 83927fd..adb5780 100644
+index 83927fd..d137918 100644
 --- a/kernel/supercall/dispatch.c
 +++ b/kernel/supercall/dispatch.c
-@@ -1121,8 +1121,8 @@ static int do_lookup_symbols(void __user *arg)
+@@ -3,6 +3,8 @@
+ #include <linux/kallsyms.h>
+ #include <linux/mm.h>
+ #include <linux/ratelimit.h>
++#include <linux/sched/signal.h>
++#include <linux/sched/task.h>
+ #include <linux/string.h>
+ #include <linux/slab.h>
+ #include <linux/uaccess.h>
+@@ -1121,8 +1123,8 @@ static int do_lookup_symbols(void __user *arg)
      if (cmd.flags || !cmd.count || cmd.count > KSU_LOOKUP_SYMBOLS_MAX)
          return -EINVAL;
  
