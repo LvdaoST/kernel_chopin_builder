@@ -63,22 +63,17 @@ index c504ad6..c87373a 100644
 +
 +#endif
 diff --git a/kernel/include/klog.h b/kernel/include/klog.h
-index a934027..d9d100a 100644
+index a934027..7e8460d 100644
 --- a/kernel/include/klog.h
 +++ b/kernel/include/klog.h
-@@ -2,6 +2,16 @@
+@@ -2,6 +2,11 @@
  #define __KSU_H_KLOG
  
  #include <linux/printk.h>
 +#include <linux/version.h>
 +
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-+#ifndef pr_info_ratelimited
-+#define pr_info_ratelimited(fmt, ...) pr_info(fmt, ##__VA_ARGS__)
-+#endif
-+#ifndef pr_warn_ratelimited
-+#define pr_warn_ratelimited(fmt, ...) pr_warn(fmt, ##__VA_ARGS__)
-+#endif
++#include <linux/ratelimit.h>
 +#endif
  
  #ifdef pr_fmt
