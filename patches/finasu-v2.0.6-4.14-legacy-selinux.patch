@@ -1,3 +1,26 @@
+diff --git a/kernel/extension/susfs.c b/kernel/extension/susfs.c
+index d533503..7f4a105 100644
+--- a/kernel/extension/susfs.c
++++ b/kernel/extension/susfs.c
+@@ -195,10 +195,18 @@ int ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
+ }
+ #endif
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 7, 0)
++int ksu_handle_sys_read(unsigned int fd, char __user **buf_ptr, size_t *count_ptr)
++{
++    ksu_handle_init_rc_read(fd);
++    return 0;
++}
++#else
+ void ksu_handle_sys_read(unsigned int fd)
+ {
+     ksu_handle_init_rc_read(fd);
+ }
++#endif
+ 
+ void ksu_handle_vfs_fstat(int fd, loff_t *size)
+ {
 diff --git a/kernel/feature/selinux_hide.c b/kernel/feature/selinux_hide.c
 index c504ad6..c87373a 100644
 --- a/kernel/feature/selinux_hide.c
@@ -1044,3 +1067,22 @@ index 83927fd..adb5780 100644
      if (!names || !addrs) {
          ret = -ENOMEM;
          goto out;
+diff --git a/kernel/tools/check_susfs_inline.sh b/kernel/tools/check_susfs_inline.sh
+index 2090ff8..cca80bd 100755
+--- a/kernel/tools/check_susfs_inline.sh
++++ b/kernel/tools/check_susfs_inline.sh
+@@ -52,8 +52,12 @@ require_hook drivers/input/input.c ksu_handle_input_handle_event
+ require_hook fs/exec.c ksu_handle_execveat
+ require_hook fs/exec.c ksu_handle_execveat_sucompat
+ require_hook fs/exec.c ksu_handle_post_execveat_sucompat
+-require_hook fs/exec.c ksu_setup_preinit_file
+-require_hook fs/exec.c ksu_preinit_handle_post_execveat
++# The 4.14 target tree does not carry the FinaSU preinit hooks. Preinit is
++# therefore inactive there, while the remaining inline hooks stay mandatory.
++if [ -f "$kernel_source/fs/exec.c" ] && grep -Fq 'ksu_preinit_handle_post_execveat' "$kernel_source/fs/exec.c"; then
++    require_hook fs/exec.c ksu_setup_preinit_file
++    require_hook fs/exec.c ksu_preinit_handle_post_execveat
++fi
+ require_hook fs/open.c ksu_handle_faccessat
+ require_hook fs/read_write.c ksu_handle_sys_read
+ require_hook fs/stat.c ksu_handle_stat
