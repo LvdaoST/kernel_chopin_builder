@@ -1,17 +1,9 @@
-name: Build Chopin or Ares kernel
-run-name: Build ${{ inputs.device }} kernel (${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && ' + SUSFS' || '' }})
+name: Build Chopin kernel
+run-name: Build chopin kernel (${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && ' + SUSFS' || '' }})
 
 on:
   workflow_dispatch:
     inputs:
-      device:
-        description: Device
-        type: choice
-        required: true
-        default: chopin
-        options:
-          - chopin
-          - ares
       manager:
         description: 'KSU manager (stock = no root, bakasu, sukisu, finasu)'
         type: choice
@@ -183,7 +175,7 @@ jobs:
         shell: bash
         working-directory: kernel
         env:
-          DEVICE: ${{ inputs.device }}
+          DEVICE: chopin
           MANAGER: ${{ inputs.manager }}
           SUSFS: ${{ inputs.susfs }}
           DROIDSPACES: ${{ inputs.droidspaces }}
@@ -197,7 +189,7 @@ jobs:
       - name: Upload kernel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.device }}-${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && '-susfs' || '' }}${{ inputs.droidspaces && '-droidspaces' || '' }}-${{ github.sha }}
+          name: chopin-${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && '-susfs' || '' }}${{ inputs.droidspaces && '-droidspaces' || '' }}-${{ github.sha }}
           include-hidden-files: true
           if-no-files-found: error
           path: |
@@ -210,5 +202,5 @@ jobs:
         if: failure() && steps.compile.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.device }}-${{ inputs.manager }}-failed-build-log
+          name: chopin-${{ inputs.manager }}-failed-build-log
           path: ${{ runner.temp }}/kernel-build.log

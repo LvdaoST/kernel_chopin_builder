@@ -3,14 +3,14 @@
 # Build a device kernel once, with the requested feature fragments merged
 # before the single compile pass.
 #
-# Usage: build-with-features.sh {chopin|ares} {stock|bakasu|sukisu|finasu} OUTPUT_DIR
+# Usage: build-with-features.sh chopin {stock|bakasu|sukisu|finasu} OUTPUT_DIR
 #
 # INTEGRATIONS: rekernel | kpatch | rekernel+kpatch | "" (none)
 # SUSFS: true | false
 set -euo pipefail
 
 if [[ $# != 3 ]]; then
-    printf 'Usage: %s {chopin|ares} {stock|bakasu|sukisu|finasu} OUTPUT_DIR\n' "$0" >&2
+    printf 'Usage: %s chopin {stock|bakasu|sukisu|finasu} OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
 
@@ -48,7 +48,7 @@ localversion=${LOCALVERSION:-}
 # suffix (e.g. "weak" produces -weakweak). Drop it after reading.
 unset LOCALVERSION
 case "$device" in
-    chopin|ares) ;;
+    chopin) ;;
     *) printf 'Unsupported device: %s\n' "$device" >&2; exit 2 ;;
 esac
 case "$manager" in
@@ -58,12 +58,9 @@ esac
 [[ "$manager" == stock ]] && susfs=false
 
 cd "$(dirname "$0")/.."
-# The source tree decides which devices exist. The chopin fork has no
-# ares_defconfig, so fail early with a clear message instead of letting make
-# pick an unrelated configuration.
+# Fail early if the source tree does not provide the Chopin defconfig.
 if [[ ! -f "arch/arm64/configs/${device}_defconfig" ]]; then
-    printf 'Source tree has no %s_defconfig; this source does not support %s\n' \
-        "$device" "$device" >&2
+    printf 'Source tree has no %s_defconfig\n' "$device" >&2
     exit 2
 fi
 exec 9> .build.lock

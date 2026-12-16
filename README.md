@@ -21,7 +21,7 @@
 
 | 工作流 | 文件 | 用途 |
 | --- | --- | --- |
-| Build Chopin or Ares kernel | `.github/workflows/chopin-ares-kernel.yml` | 基础构建，生成可直接提取的 `Image.gz-dtb`，适合快速验证管理器与功能组合 |
+| Build Chopin kernel | `.github/workflows/chopin-kernel.yml` | 基础构建，生成可直接提取的 `Image.gz-dtb`，适合快速验证管理器与功能组合 |
 | 完整构建 | `.github/workflows/build-kernel-features.yml` | 集成 Re:Kernel / KPatch-Next / KPM，支持自定义内核后缀，生成 AnyKernel3 并发布到 `latest-ak3` |
 
 两个工作流都通过 `workflow_dispatch` 手动触发。
@@ -52,7 +52,6 @@
 
 | 输入 | 可用工作流 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `device` | 两者 | `chopin` | `chopin`（MT6891）。`ares` 选项保留，但当前 fork 默认分支没有 `ares_defconfig`，选择后会提前报错 |
 | `manager` | 两者 | `bakasu` | `stock` / `bakasu` / `sukisu` / `finasu`，一次构建只选一个 |
 | `susfs` | 两者 | `true` | 是否启用 SUSFS；`stock` 强制忽略；4.14 上的 `finasu` 必须为 `true` |
 | `kernel_ref` | 两者 | `chopin_16` | 内核源码分支、标签或提交 |
@@ -170,7 +169,6 @@ NoMount 是 VFS 路径重定向框架。本项目面向 4.14 非 GKI 内核，�
 
 ## 注意事项
 
-- `ares` 仍保留在设备选项中，但当前 fork 默认分支没有 `ares_defconfig`，选择后会在构建前直接报错。
 - `bakasu_ref` 仅在源码树没有内置 BakaSU 时生效；当前 fork 已内置 BakaSU，使用 fork 锁定的子模块提交。
 - `manager_sign_size` 和 `manager_sign_hash` 必须成对设置。
 - `stock` 会剥离 `CONFIG_KSU`，并忽略 `susfs` 开关。

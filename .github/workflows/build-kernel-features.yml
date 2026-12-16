@@ -1,17 +1,9 @@
-name: Chopin/Area 内核构建 / Chopin/Ares kernel build
+name: Chopin 内核构建 / Chopin kernel build
 run-name: Chopin 内核构建（${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && ' + SUSFS' || '' }} / ${{ inputs.integrations }}）· Chopin kernel build
 
 on:
   workflow_dispatch:
     inputs:
-      device:
-        description: 设备型号 / Device
-        type: choice
-        required: true
-        default: chopin
-        options:
-          - chopin
-          - ares
       manager:
         description: '管理器 / KSU manager（stock=无 root、bakasu、sukisu、finasu）'
         type: choice
@@ -265,7 +257,7 @@ jobs:
         shell: bash
         working-directory: kernel
         env:
-          DEVICE: ${{ inputs.device }}
+          DEVICE: chopin
           MANAGER: ${{ inputs.manager }}
           SUSFS: ${{ inputs.susfs }}
           DROIDSPACES: ${{ inputs.droidspaces }}
@@ -286,7 +278,7 @@ jobs:
         working-directory: kernel
         run: |
           {
-            echo '### ${{ inputs.device }} / ${{ inputs.manager }} / susfs=${{ inputs.susfs }} / ${{ inputs.integrations }}'
+            echo '### chopin / ${{ inputs.manager }} / susfs=${{ inputs.susfs }} / ${{ inputs.integrations }}'
             echo '```'
             grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|IKCONFIG_PROC|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|NOMOUNT|NETFILTER|NF_TABLES|BRIDGE_NETFILTER|NF_CONNTRACK|IP6_NF_NAT|KEYS|LOCALVERSION)' \
               "$RUNNER_TEMP/kernel-out/.config" || true
@@ -316,7 +308,7 @@ jobs:
         shell: bash
         working-directory: kernel
         env:
-          DEVICE: ${{ inputs.device }}
+          DEVICE: chopin
           MANAGER: ${{ inputs.manager }}
           INTEGRATIONS: ${{ inputs.integrations }}
         run: |
@@ -359,10 +351,10 @@ jobs:
       - name: Upload AnyKernel3 zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.device }}-AnyKernel3-${{ inputs.integrations }}-${{ github.sha }}
+          name: chopin-AnyKernel3-${{ inputs.integrations }}-${{ github.sha }}
           if-no-files-found: error
           retention-days: 30
-          path: ${{ runner.temp }}/kernel-out/features/${{ inputs.device }}-AnyKernel3-${{ inputs.integrations }}.zip
+          path: ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
 
       - name: Publish AK3 release
         if: success()
@@ -371,14 +363,14 @@ jobs:
           tag_name: latest-ak3
           name: Latest AnyKernel3 build
           body: |
-            device: ${{ inputs.device }}
+            device: chopin
             manager: ${{ inputs.manager }}
             susfs: ${{ inputs.susfs }}
             integrations: ${{ inputs.integrations }}
             localversion: ${{ inputs.localversion }}
             source: ${{ env.KERNEL_REPO }}@${{ env.KERNEL_REF }}
             sha: ${{ github.sha }}
-          files: ${{ runner.temp }}/kernel-out/features/${{ inputs.device }}-AnyKernel3-${{ inputs.integrations }}.zip
+          files: ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
 
       - name: Collect build logs
         shell: bash
@@ -404,7 +396,7 @@ jobs:
             echo
             echo '| field | value |'
             echo '| --- | --- |'
-            echo '| device | ${{ inputs.device }} |'
+            echo '| device | chopin |'
             echo '| manager | ${{ inputs.manager }} |'
             echo '| susfs | ${{ inputs.susfs }} |'
             echo '| integrations | ${{ inputs.integrations }} |'
@@ -426,7 +418,7 @@ jobs:
       - name: Upload build logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.device }}-${{ inputs.integrations }}-logs-${{ github.sha }}
+          name: chopin-${{ inputs.integrations }}-logs-${{ github.sha }}
           if-no-files-found: ignore
           retention-days: 14
           path: ${{ runner.temp }}/build-logs
@@ -441,7 +433,7 @@ jobs:
             echo
             echo '| field | value |'
             echo '| --- | --- |'
-            echo '| device | ${{ inputs.device }} |'
+            echo '| device | chopin |'
             echo '| manager | ${{ inputs.manager }} |'
             echo '| susfs | ${{ inputs.susfs }} |'
             echo '| integrations | ${{ inputs.integrations }} |'
@@ -480,7 +472,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.device }}-${{ inputs.manager }}-${{ inputs.integrations }}-failure-diagnostics
+          name: chopin-${{ inputs.manager }}-${{ inputs.integrations }}-failure-diagnostics
           if-no-files-found: ignore
           retention-days: 14
           path: |
