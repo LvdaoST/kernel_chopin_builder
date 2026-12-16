@@ -27,7 +27,7 @@ options=(-e KSU -e KALLSYMS -e KALLSYMS_ALL -e DEBUG_KERNEL -e KPROBES -e EXT4_F
          -e SECURITY -e SECURITY_NETWORK -e SECURITY_SELINUX
          -e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
 required=(CONFIG_KSU=y CONFIG_KALLSYMS_ALL=y CONFIG_DEBUG_KERNEL=y CONFIG_KPROBES=y
-          CONFIG_EXT4_FS=y CONFIG_SECURITY_SELINUX=y CONFIG_KSU_HOOK_TRACEPOINT=y)
+          CONFIG_EXT4_FS=y CONFIG_SECURITY_SELINUX=y)
 
 if [[ "$susfs" == true ]]; then
     options+=(-e KSU_SUSFS -e THREAD_INFO_IN_TASK)
@@ -39,6 +39,8 @@ fi
 if [[ "$legacy_selinux" == true ]]; then
     options+=(-d KSU_HOOK_TRACEPOINT -e KSU_HOOK_SUSFS_INLINE)
     required+=('CONFIG_KSU_HOOK_SUSFS_INLINE=y' '# CONFIG_KSU_HOOK_TRACEPOINT is not set')
+else
+    required+=(CONFIG_KSU_HOOK_TRACEPOINT=y)
 fi
 
 scripts/config --file "$config" "${options[@]}"
