@@ -62,6 +62,19 @@ index c504ad6..c87373a 100644
 +}
 +
 +#endif
+diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
+index 878eb37..6c28ea4 100644
+--- a/kernel/feature/sucompat.c
++++ b/kernel/feature/sucompat.c
+@@ -5,7 +5,7 @@
+ #include <linux/preempt.h>
+ #include <linux/printk.h>
+ #include <linux/mm.h>
+-#include <linux/pgtable.h>
++#include <asm/pgtable.h>
+ #include <linux/uaccess.h>
+ #include <asm/current.h>
+ #include <linux/cred.h>
 diff --git a/kernel/include/klog.h b/kernel/include/klog.h
 index a934027..7e8460d 100644
 --- a/kernel/include/klog.h
