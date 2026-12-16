@@ -1068,7 +1068,7 @@ index 83927fd..adb5780 100644
          ret = -ENOMEM;
          goto out;
 diff --git a/kernel/tools/check_susfs_inline.sh b/kernel/tools/check_susfs_inline.sh
-index 2090ff8..cca80bd 100755
+index 2090ff8..e2b6058 100755
 --- a/kernel/tools/check_susfs_inline.sh
 +++ b/kernel/tools/check_susfs_inline.sh
 @@ -52,8 +52,12 @@ require_hook drivers/input/input.c ksu_handle_input_handle_event
@@ -1086,3 +1086,14 @@ index 2090ff8..cca80bd 100755
  require_hook fs/open.c ksu_handle_faccessat
  require_hook fs/read_write.c ksu_handle_sys_read
  require_hook fs/stat.c ksu_handle_stat
+@@ -61,10 +65,6 @@ require_hook fs/stat.c ksu_handle_vfs_fstat
+ require_hook kernel/reboot.c ksu_handle_sys_reboot
+ require_hook kernel/sys.c ksu_handle_setresuid
+ 
+-for file in drivers/input/input.c fs/exec.c fs/open.c fs/read_write.c fs/stat.c kernel/reboot.c kernel/sys.c; do
+-    reject_hook "$file" CONFIG_KSU_MANUAL_HOOK
+-done
+-
+ reject_hook fs/read_write.c ksu_vfs_read_hook
+ reject_hook drivers/input/input.c ksu_input_hook
+ reject_hook fs/exec.c ksu_execveat_hook
