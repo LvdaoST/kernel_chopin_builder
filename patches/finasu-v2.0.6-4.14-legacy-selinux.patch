@@ -494,17 +494,114 @@ index a9d2b63..a4c5c15 100644
  }
 +#endif
 diff --git a/kernel/infra/su_mount_ns.c b/kernel/infra/su_mount_ns.c
-index 5f6551b..1824b31 100644
+index 5f6551b..d482903 100644
 --- a/kernel/infra/su_mount_ns.c
 +++ b/kernel/infra/su_mount_ns.c
-@@ -13,7 +13,6 @@
+@@ -12,8 +12,8 @@
+ #include <linux/slab.h>
  #include <linux/syscalls.h>
  #include <linux/task_work.h>
++#include <linux/uaccess.h>
  #include <linux/version.h>
 -#include <uapi/linux/mount.h>
  
  #include "arch.h"
  #include "klog.h" // IWYU pragma: keep
+@@ -21,8 +21,35 @@
+ #include "infra/su_mount_ns.h"
+ #include "util.h"
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
++static int path_mount(const char *dev_name, struct path *path, const char *type_page, unsigned long flags,
++                      void *data_page)
++{
++    char *buf = kmalloc(PATH_MAX, GFP_KERNEL);
++    char *realpath;
++    mm_segment_t old_fs;
++    long ret;
++
++    if (!buf)
++        return -ENOMEM;
++
++    realpath = d_path(path, buf, PATH_MAX);
++    if (IS_ERR(realpath) || realpath == buf) {
++        kfree(buf);
++        return -ENOENT;
++    }
++
++    old_fs = get_fs();
++    set_fs(KERNEL_DS);
++    ret = do_mount(dev_name, (const char __user *)realpath, type_page, flags, data_page);
++    set_fs(old_fs);
++    kfree(buf);
++    return ret;
++}
++#else
+ extern int path_mount(const char *dev_name, struct path *path, const char *type_page, unsigned long flags,
+                       void *data_page);
++#endif
+ 
+ // global mode , need CAP_SYS_ADMIN and CAP_SYS_CHROOT to perform setns
+ static void ksu_mnt_ns_global(void)
+diff --git a/kernel/manager/pkg_observer.c b/kernel/manager/pkg_observer.c
+index e3f3a02..657b145 100644
+--- a/kernel/manager/pkg_observer.c
++++ b/kernel/manager/pkg_observer.c
+@@ -62,6 +62,22 @@ static void ksu_defer_track_throne(void)
+     track_throne(false);
+ }
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
++static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode, struct fsnotify_mark *inode_mark,
++                            struct fsnotify_mark *vfsmount_mark, u32 mask, const void *data, int data_type,
++                            const unsigned char *file_name, u32 cookie, struct fsnotify_iter_info *iter_info)
++{
++    if (!file_name)
++        return 0;
++    if (mask & FS_ISDIR)
++        return 0;
++    if (strcmp((const char *)file_name, "packages.list") == 0) {
++        pr_info("packages.list detected: %d\n", mask);
++        ksu_defer_track_throne();
++    }
++    return 0;
++}
++#else
+ static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask, struct inode *inode, struct inode *dir,
+                                   const struct qstr *file_name, u32 cookie)
+ {
+@@ -75,6 +91,7 @@ static int ksu_handle_inode_event(struct fsnotify_mark *mark, u32 mask, struct i
+     }
+     return 0;
+ }
++#endif
+ 
+ static void ksu_free_mark(struct fsnotify_mark *mark)
+ {
+@@ -82,7 +99,11 @@ static void ksu_free_mark(struct fsnotify_mark *mark)
+ }
+ 
+ static const struct fsnotify_ops ksu_ops = {
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
++    .handle_event = ksu_handle_event,
++#else
+     .handle_inode_event = ksu_handle_inode_event,
++#endif
+     .free_mark = ksu_free_mark,
+ };
+ 
+@@ -97,7 +118,11 @@ static int add_mark_on_inode(struct inode *inode, u32 mask, struct fsnotify_mark
+     fsnotify_init_mark(m, g);
+     m->mask = mask;
+ 
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
++    if (fsnotify_add_mark(m, inode, NULL, 0)) {
++#else
+     if (fsnotify_add_inode_mark(m, inode, 0)) {
++#endif
+         fsnotify_put_mark(m);
+         return -EINVAL;
+     }
 diff --git a/kernel/policy/uid_policy.c b/kernel/policy/uid_policy.c
 index bbbc960..7abbf7c 100644
 --- a/kernel/policy/uid_policy.c
