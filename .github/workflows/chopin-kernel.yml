@@ -186,16 +186,27 @@ jobs:
           bash scripts/build-chopin-family.sh "$DEVICE" "$MANAGER" "$RUNNER_TEMP/kernel-out" 2>&1 |
             tee "$RUNNER_TEMP/kernel-build.log"
 
+      - name: Generate checksums
+        shell: bash
+        working-directory: kernel
+        run: |
+          out="$RUNNER_TEMP/kernel-out"
+          bash scripts/write-checksums.sh "$out/checksums.txt" \
+            "$out/arch/arm64/boot/Image.gz-dtb" \
+            "$out/.config" \
+            "$out/build-info.txt"
+
       - name: Upload kernel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chopin-${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && '-susfs' || '' }}${{ inputs.droidspaces && '-droidspaces' || '' }}-${{ github.sha }}
+          name: chopin-${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && '-susfs' || '' }}${{ inputs.droidspaces && '-droidspaces' || '' }}
           include-hidden-files: true
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/kernel-out/arch/arm64/boot/Image.gz-dtb
             ${{ runner.temp }}/kernel-out/.config
             ${{ runner.temp }}/kernel-out/build-info.txt
+            ${{ runner.temp }}/kernel-out/checksums.txt
             ${{ runner.temp }}/kernel-build.log
 
       - name: Upload failed build log

@@ -149,14 +149,15 @@ NoMount 是 VFS 路径重定向框架。本项目面向 4.14 非 GKI 内核，�
 
 | 工作流 | 产物 / Artifact | 内容 |
 | --- | --- | --- |
-| 基础构建 | `<device>-<manager>[-susfs][-droidspaces]-<sha>` | `Image.gz-dtb`、`.config`、`build-info.txt`、`kernel-build.log` |
+| 基础构建 | `<device>-<manager>[-susfs][-droidspaces]` | `Image.gz-dtb`、`.config`、`build-info.txt`、`checksums.txt`、`kernel-build.log` |
 | 基础构建（失败） | `<device>-<manager>-failed-build-log` | 编译失败日志 |
-| 完整构建 | `<device>-AnyKernel3-<integrations>-<sha>` | AnyKernel3 zip，保留 30 天 |
-| 完整构建 | `<device>-<integrations>-logs-<sha>` | 构建日志、`.config`、`build-info.txt`、`SUMMARY.md`，保留 14 天 |
+| 完整构建 | `<device>-AnyKernel3-<integrations>` | AnyKernel3 zip、`checksums.txt`，保留 30 天 |
+| 完整构建 | `<device>-<integrations>-logs` | 构建日志、`.config`、`build-info.txt`、`SUMMARY.md`，保留 14 天 |
 | 完整构建（失败） | `<device>-<manager>-<integrations>-failure-diagnostics` | 失败摘要、日志、配置和工具链信息，保留 14 天 |
-| 完整构建（发布） | Release `latest-ak3` | 最新的 AnyKernel3 zip |
+| 完整构建（发布） | Release `latest-ak3` | 最新的 AnyKernel3 zip 和 `checksums.txt` |
 
 `build-info.txt` 记录本次构建的设备、管理器、SUSFS、集成项、内核/驱动提交、NoMount、NETFILTER、内核版本和自定义后缀等关键信息。
+产物文件名不再附带提交哈希或校验值；每个构建产物的 SHA-256 与 MD5 统一记录在同目录的 `checksums.txt` 中。
 
 ## 构建环境
 

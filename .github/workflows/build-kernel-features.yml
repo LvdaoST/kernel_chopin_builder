@@ -345,16 +345,20 @@ jobs:
           for kpm in .kpatch-next/*.kpm; do
             [[ -f "$kpm" ]] && cp "$kpm" "$out/features/"
           done
-          ( cd "$out/features" && sha256sum * > SHA256SUMS.txt ) || true
+          zip="$out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip"
+          [[ -f "$zip" ]] || { printf 'missing staged zip: %s\n' "$zip" >&2; exit 1; }
+          bash scripts/write-checksums.sh "$out/features/checksums.txt" "$zip"
           ls -l "$out/features"
 
       - name: Upload AnyKernel3 zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chopin-AnyKernel3-${{ inputs.integrations }}-${{ github.sha }}
+          name: chopin-AnyKernel3-${{ inputs.integrations }}
           if-no-files-found: error
           retention-days: 30
-          path: ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
+          path: |
+            ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
+            ${{ runner.temp }}/kernel-out/features/checksums.txt
 
       - name: Publish AK3 release
         if: success()
@@ -370,7 +374,9 @@ jobs:
             localversion: ${{ inputs.localversion }}
             source: ${{ env.KERNEL_REPO }}@${{ env.KERNEL_REF }}
             sha: ${{ github.sha }}
-          files: ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
+          files: |
+            ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
+            ${{ runner.temp }}/kernel-out/features/checksums.txt
 
       - name: Collect build logs
         shell: bash
@@ -418,7 +424,7 @@ jobs:
       - name: Upload build logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chopin-${{ inputs.integrations }}-logs-${{ github.sha }}
+          name: chopin-${{ inputs.integrations }}-logs
           if-no-files-found: ignore
           retention-days: 14
           path: ${{ runner.temp }}/build-logs
