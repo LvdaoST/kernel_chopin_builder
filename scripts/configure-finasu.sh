@@ -45,8 +45,7 @@ if [[ "$legacy_selinux" == true && "$susfs" == true ]]; then
 else
     options+=(-e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
     required+=(CONFIG_FTRACE=y CONFIG_KPROBE_EVENTS=y CONFIG_TRACING=y
-               CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
-               '# CONFIG_KSU_HOOK_SUSFS_INLINE is not set')
+               CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y)
 fi
 
 scripts/config --file "$config" "${options[@]}"
