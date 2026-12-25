@@ -119,6 +119,12 @@ jobs:
             "$toolchains/gcc-arm32/bin" >> "$GITHUB_PATH"
           printf 'LD_LIBRARY_PATH=%s\n' "$toolchains/clang/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
+      - name: Apply SUSFS kernel patch
+        if: inputs.susfs
+        shell: bash
+        working-directory: kernel
+        run: bash scripts/prepare-susfs.sh
+
       - name: Apply NoMount integration
         if: inputs.nomount
         shell: bash

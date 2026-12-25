@@ -12,12 +12,6 @@ case "$susfs" in
     *) printf 'SUSFS must be true or false\n' >&2; exit 2 ;;
 esac
 
-legacy_selinux=false
-if [[ -f security/selinux/include/security.h ]] &&
-    ! grep -q 'struct selinux_policy' security/selinux/include/security.h; then
-    legacy_selinux=true
-fi
-
 if [[ "$susfs" == true ]] &&
     { [[ ! -f fs/susfs.c ]] || [[ ! -f include/linux/susfs.h ]]; }; then
     printf 'SUSFS was requested, but this kernel tree does not contain SUSFS.\n' >&2
@@ -39,14 +33,9 @@ else
     options+=(-d KSU_SUSFS)
 fi
 
-if [[ "$legacy_selinux" == true && "$susfs" == true ]]; then
-    options+=(-d KSU_HOOK_TRACEPOINT -e KSU_HOOK_SUSFS_INLINE)
-    required+=('CONFIG_KSU_HOOK_SUSFS_INLINE=y' '# CONFIG_KSU_HOOK_TRACEPOINT is not set')
-else
-    options+=(-e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
-    required+=(CONFIG_FTRACE=y CONFIG_KPROBE_EVENTS=y CONFIG_TRACING=y
-               CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y)
-fi
+options+=(-e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
+required+=(CONFIG_FTRACE=y CONFIG_KPROBE_EVENTS=y CONFIG_TRACING=y
+           CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y)
 
 scripts/config --file "$config" "${options[@]}"
 "$@" olddefconfig

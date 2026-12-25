@@ -205,6 +205,12 @@ jobs:
           KP_TARGET_COMPILE: ${{ env.KP_TARGET_COMPILE }}
         run: bash scripts/prepare-kpatch-next.sh build-tools
 
+      - name: Apply SUSFS kernel patch
+        if: inputs.susfs
+        shell: bash
+        working-directory: kernel
+        run: bash scripts/prepare-susfs.sh
+
       - name: Prepare KSU manager
         shell: bash
         working-directory: kernel
