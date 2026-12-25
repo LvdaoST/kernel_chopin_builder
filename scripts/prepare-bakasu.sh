@@ -15,18 +15,23 @@ fi
 state="$PWD/.bakasu"
 cache="$state/upstream.git"
 patch="$PWD/patches/bakasu-susfs-v2.4.0.patch"
-ref=${BAKASU_REF:-refs/heads/main}
+ref=${BAKASU_REF:-main}
 upstream=https://github.com/Baka-SU/BakaSU.git
 
 # BakaSU Kbuild derives its version from Git history and tags.
 if [ ! -d "$cache/objects" ]; then
 	git init --bare --quiet "$cache"
 fi
-if ! git --git-dir="$cache" fetch --force --tags -- "$upstream" "$ref"; then
-	echo "Failed to fetch BakaSU ref $ref" >&2
+if ! git --git-dir="$cache" fetch --force --tags -- "$upstream" \
+	refs/heads/main:refs/remotes/upstream/main; then
+	echo "Failed to fetch BakaSU main history" >&2
 	exit 1
 fi
-commit=$(git --git-dir="$cache" rev-parse --verify 'FETCH_HEAD^{commit}')
+commit=$(git --git-dir="$cache" rev-parse --verify "$ref^{commit}")
+if ! git --git-dir="$cache" merge-base --is-ancestor "$commit" refs/remotes/upstream/main; then
+	echo "BakaSU commit $commit is not on main" >&2
+	exit 1
+fi
 printf 'BakaSU %s resolved to %s\n' "$ref" "$commit"
 
 candidate=$(mktemp -d "$state/source.XXXXXXXX")

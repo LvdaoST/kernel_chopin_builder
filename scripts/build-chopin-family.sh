@@ -3,7 +3,7 @@
 set -euo pipefail
 
 if [[ $# != 3 ]]; then
-    printf 'Usage: %s chopin {stock|bakasu|sukisu|finasu} OUTPUT_DIR\n' "$0" >&2
+    printf 'Usage: %s chopin bakasu OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
 
@@ -39,10 +39,9 @@ case "$device" in
     *) printf 'Unsupported device: %s\n' "$device" >&2; exit 2 ;;
 esac
 case "$manager" in
-    stock|bakasu|sukisu|finasu) ;;
+    bakasu) ;;
     *) printf 'Unsupported KSU manager: %s\n' "$manager" >&2; exit 2 ;;
 esac
-[[ "$manager" == stock ]] && susfs=false
 
 cd "$(dirname "$0")/.."
 # Fail early if the source tree does not provide the Chopin defconfig.
@@ -66,9 +65,6 @@ mkdir -p "$output"
 kmake=(make O="$output" ARCH=arm64 CC=clang LD=ld.lld
        CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android-
        CROSS_COMPILE_ARM32=arm-linux-androideabi- CROSS_COMPILE_COMPAT=arm-linux-androideabi-)
-if [[ "$manager" == finasu ]]; then
-    kmake+=(KSU_REQUIRE_PREINIT=1)
-fi
 if [[ -n "${KSU_EXPECTED_SIZE:-}" ]]; then
     kmake+=("KSU_EXPECTED_SIZE=$KSU_EXPECTED_SIZE")
 fi
@@ -110,17 +106,7 @@ else
             [[ "$susfs" == true ]] && bakasu_mode=susfs
             bash scripts/configure-bakasu.sh "$output/.config" "$bakasu_mode" "${kmake[@]}"
             ;;
-        sukisu)
-            bash scripts/configure-sukisu.sh "$output/.config" "$susfs" "${kmake[@]}"
-            ;;
-        finasu)
-            bash scripts/configure-finasu.sh "$output/.config" "$susfs" "${kmake[@]}"
-            ;;
     esac
-fi
-
-if [[ "$manager" == sukisu ]]; then
-    printf 'note: SukiSU built-in KPM requires Linux 5.10+; CONFIG_KPM stays off on 4.14\n'
 fi
 
 for fragment in "${fragments[@]}"; do
@@ -133,13 +119,12 @@ for fragment in "${fragments[@]}"; do
 done
 
 jobs=${BUILD_JOBS:-$(nproc)}
-if [[ "$manager" == finasu ]]; then
-    "${kmake[@]}" headers_install
-fi
 # Generate SELinux and init headers before compiling the rest of the tree.
 "${kmake[@]}" -j"$jobs" security/selinux/ init/
 "${kmake[@]}" -j"$jobs" Image.gz-dtb
 test -s "$output/arch/arm64/boot/Image.gz-dtb"
-printf 'device=%s\nmanager=%s\nsusfs=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\n' \
-    "$device" "$manager" "$susfs" "$(git rev-parse HEAD)" "$bakasu_commit" "$droidspaces" "$nomount" "$netfilter" \
+printf 'device=%s\nmanager=%s\nmanager_build=%s\nmanager_commit=%s\nmanager_ci_url=%s\nsusfs=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\nselinux_hide=native\n' \
+    "$device" "$manager" "${MANAGER_CI_BUILD_NUMBER:-unknown}" "${MANAGER_CI_COMMIT:-unknown}" \
+    "${MANAGER_CI_URL:-unknown}" "$susfs" "$(git rev-parse HEAD)" "$bakasu_commit" \
+    "$droidspaces" "$nomount" "$netfilter" \
     > "$output/build-info.txt"
