@@ -2,14 +2,6 @@ name: Build Chopin kernel (FinaSU)
 run-name: Build Chopin FinaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
 
 on:
-  push:
-    branches:
-      - test/finasu-bakasu-hide
-    paths:
-      - '.github/workflows/chopin-kernel.yml'
-      - 'patches/finasu-bakasu-selinux-hide-4.14.patch'
-      - 'scripts/*.sh'
-      - 'arch/arm64/configs/*.config'
   workflow_dispatch:
     inputs:
       susfs:

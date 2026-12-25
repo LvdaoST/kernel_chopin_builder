@@ -81,7 +81,7 @@ if [[ "$manager" != stock ]]; then
         bash scripts/prepare-ksu.sh "$manager"
     fi
     export KBUILD_KSU=1
-    root_commit=$(git -C drivers/kernelsu rev-parse HEAD)
+    root_commit=${MANAGER_CI_COMMIT:-$(git -C drivers/kernelsu rev-parse HEAD)}
 fi
 
 mkdir -p "$output"
