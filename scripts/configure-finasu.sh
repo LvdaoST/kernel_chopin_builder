@@ -56,6 +56,8 @@ scripts/config --file "$config" "${options[@]}"
 for setting in "${required[@]}"; do
     if ! grep -Fxq -- "$setting" "$config"; then
         printf 'Missing FinaSU configuration: %s\n' "$setting" >&2
+        grep -E '^(# )?CONFIG_(KSU|FTRACE|TRACING|TRACEPOINTS|KPROBES|KRETPROBES|KPROBE_EVENTS|HAVE_SYSCALL_TRACEPOINTS)' \
+            "$config" >&2 || true
         exit 1
     fi
 done
