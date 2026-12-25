@@ -564,9 +564,9 @@ index e3f3a02..657b145 100644
  }
  
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
-+static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode, struct fsnotify_mark *inode_mark,
-+                            struct fsnotify_mark *vfsmount_mark, u32 mask, const void *data, int data_type,
-+                            const unsigned char *file_name, u32 cookie, struct fsnotify_iter_info *iter_info)
++static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode, u32 mask,
++                            const void *data, int data_type, const unsigned char *file_name,
++                            u32 cookie, struct fsnotify_iter_info *iter_info)
 +{
 +    if (!file_name)
 +        return 0;
@@ -607,7 +607,7 @@ index e3f3a02..657b145 100644
      m->mask = mask;
  
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
-+    if (fsnotify_add_mark(m, inode, NULL, 0)) {
++    if (fsnotify_add_inode_mark(m, inode, 0)) {
 +#else
      if (fsnotify_add_inode_mark(m, inode, 0)) {
 +#endif
