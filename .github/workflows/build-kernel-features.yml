@@ -1,40 +1,15 @@
-name: Chopin 内核构建 / Chopin kernel build
-run-name: Chopin 内核构建（${{ inputs.manager }}${{ inputs.susfs && inputs.manager != 'stock' && ' + SUSFS' || '' }} / ${{ inputs.integrations }}）· Chopin kernel build
+name: Chopin SukiSU Nova 内核构建 / Chopin SukiSU Nova kernel build
+run-name: Chopin SukiSU Nova 内核构建（${{ inputs.susfs && ' + SUSFS' || '' }} / ${{ inputs.integrations }}）
 
 on:
   workflow_dispatch:
     inputs:
-      manager:
-        description: '管理器 / KSU manager（stock=无 root、bakasu、sukisu、finasu）'
-        type: choice
-        required: true
-        default: bakasu
-        options:
-          - stock
-          - bakasu
-          - sukisu
-          - finasu
       susfs:
-        description: '启用 SUSFS / Enable SUSFS（stock 忽略此开关）'
+        description: '启用 SUSFS / Enable SUSFS'
         type: boolean
         default: true
-      sukisu_ref:
-        description: 'SukiSU-Nova 分支/提交（留空默认 builtin-new 锁定的提交）'
-        type: string
-        required: false
-        default: ''
-      finasu_ref:
-        description: 'FinaSU 分支/标签（留空默认 v2.0.6）'
-        type: string
-        required: false
-        default: ''
-      manager_sign_size:
-        description: '管理器证书大小覆盖，如 0x2cc（留空自动解析）'
-        type: string
-        required: false
-        default: ''
-      manager_sign_hash:
-        description: '管理器证书 SHA-256 覆盖（留空自动解析）'
+      manager_hash:
+        description: '可选当前 Manager CI main 提交哈希（留空默认最新 main 构建）'
         type: string
         required: false
         default: ''
@@ -86,24 +61,18 @@ on:
         type: string
         required: false
         default: ''
-      kernel_ref:
-        description: '内核源码分支或标签 / Kernel source branch or tag（留空默认 chopin_16）'
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: write
 
 env:
-  KERNEL_REPO: https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin
-  KERNEL_REF: ${{ inputs.kernel_ref || 'chopin_16' }}
+  KERNEL_REPO: https://github.com/LvdaoST/mt6891-4.19-kernel-build
+  KERNEL_REF: 995a9ef0d5c402d868e232963fed2c3037583a80
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
   REKERNEL_REF: ${{ inputs.rekernel_ref || '11.7' }}
   KP_REF: ${{ inputs.kpatch_ref || 'main' }}
-  SUKISU_REF: ${{ inputs.sukisu_ref || '5a3ec4145059ed2c4f22c70a16a28a616e104c33' }}
-  FINASU_REF: ${{ inputs.finasu_ref || 'v2.0.6' }}
+  MANAGER: sukisu
 
 jobs:
   build:
@@ -114,6 +83,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Resolve latest SukiSU Nova Manager CI main
+        shell: bash
+        env:
+          MANAGER_HASH: ${{ inputs.manager_hash }}
+        run: |
+          set -euo pipefail
+          bash scripts/resolve-sukisu-ci.sh \
+            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
+          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
+          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
+          printf 'SUKISU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
 
       - name: Fetch kernel source
         shell: bash
@@ -223,26 +204,11 @@ jobs:
         run: bash scripts/prepare-kpatch-next.sh build-tools
 
       - name: Prepare KSU manager
-        if: inputs.manager != 'stock'
         shell: bash
         working-directory: kernel
         env:
-          MANAGER: ${{ inputs.manager }}
-          SUKISU_REF: ${{ env.SUKISU_REF }}
-          FINASU_REF: ${{ env.FINASU_REF }}
+          MANAGER: sukisu
         run: bash scripts/prepare-ksu.sh "$MANAGER"
-
-      - name: Resolve manager signature
-        if: inputs.manager == 'sukisu' || inputs.manager == 'finasu'
-        shell: bash
-        working-directory: kernel
-        env:
-          MANAGER: ${{ inputs.manager }}
-          FINASU_REF: ${{ env.FINASU_REF }}
-          MANAGER_SIGN_SIZE: ${{ inputs.manager_sign_size }}
-          MANAGER_SIGN_HASH: ${{ inputs.manager_sign_hash }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/resolve-manager-signature.sh "$MANAGER" "$FINASU_REF" >> "$GITHUB_ENV"
 
       - name: Apply NoMount integration
         if: inputs.nomount
@@ -258,7 +224,7 @@ jobs:
         working-directory: kernel
         env:
           DEVICE: chopin
-          MANAGER: ${{ inputs.manager }}
+          MANAGER: sukisu
           SUSFS: ${{ inputs.susfs }}
           DROIDSPACES: ${{ inputs.droidspaces }}
           NOMOUNT: ${{ inputs.nomount }}
@@ -278,7 +244,7 @@ jobs:
         working-directory: kernel
         run: |
           {
-            echo '### chopin / ${{ inputs.manager }} / susfs=${{ inputs.susfs }} / ${{ inputs.integrations }}'
+            echo '### chopin / sukisu / susfs=${{ inputs.susfs }} / ${{ inputs.integrations }}'
             echo '```'
             grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|IKCONFIG_PROC|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|NOMOUNT|NETFILTER|NF_TABLES|BRIDGE_NETFILTER|NF_CONNTRACK|IP6_NF_NAT|KEYS|LOCALVERSION)' \
               "$RUNNER_TEMP/kernel-out/.config" || true
@@ -309,7 +275,7 @@ jobs:
         working-directory: kernel
         env:
           DEVICE: chopin
-          MANAGER: ${{ inputs.manager }}
+          MANAGER: sukisu
           INTEGRATIONS: ${{ inputs.integrations }}
         run: |
           set -o pipefail
@@ -359,6 +325,7 @@ jobs:
           path: |
             ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
             ${{ runner.temp }}/kernel-out/features/checksums.txt
+            ${{ runner.temp }}/manager-apk/sukisu/**/*.apk
 
       - name: Publish AK3 release
         if: success()
@@ -368,7 +335,9 @@ jobs:
           name: Latest AnyKernel3 build
           body: |
             device: chopin
-            manager: ${{ inputs.manager }}
+            manager: sukisu
+            manager_build: ${{ env.MANAGER_CI_BUILD_NUMBER }}
+            manager_commit: ${{ env.MANAGER_CI_COMMIT }}
             susfs: ${{ inputs.susfs }}
             integrations: ${{ inputs.integrations }}
             localversion: ${{ inputs.localversion }}
@@ -403,7 +372,7 @@ jobs:
             echo '| field | value |'
             echo '| --- | --- |'
             echo '| device | chopin |'
-            echo '| manager | ${{ inputs.manager }} |'
+            echo '| manager | sukisu |'
             echo '| susfs | ${{ inputs.susfs }} |'
             echo '| integrations | ${{ inputs.integrations }} |'
             echo '| droidspaces | ${{ inputs.droidspaces }} |'
@@ -440,7 +409,7 @@ jobs:
             echo '| field | value |'
             echo '| --- | --- |'
             echo '| device | chopin |'
-            echo '| manager | ${{ inputs.manager }} |'
+            echo '| manager | sukisu |'
             echo '| susfs | ${{ inputs.susfs }} |'
             echo '| integrations | ${{ inputs.integrations }} |'
             echo '| droidspaces | ${{ inputs.droidspaces }} |'
@@ -478,7 +447,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chopin-${{ inputs.manager }}-${{ inputs.integrations }}-failure-diagnostics
+          name: chopin-sukisu-${{ inputs.integrations }}-failure-diagnostics
           if-no-files-found: ignore
           retention-days: 14
           path: |

@@ -6,8 +6,9 @@
 # ./KernelSU, so clone explicitly and reuse the layout the script documents.
 set -euo pipefail
 
-ref=${1:-${SUKISU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}}
+ref=${1:-${SUKISU_REF:-}}
 repo=${SUKISU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}
+[[ -n $ref ]] || { printf 'SukiSU: a CI-resolved commit hash is required\n' >&2; exit 2; }
 
 cd "$(dirname "$0")/.."
 [[ -d drivers ]] || { printf 'SukiSU: drivers/ not found, run at the kernel tree root\n' >&2; exit 1; }
