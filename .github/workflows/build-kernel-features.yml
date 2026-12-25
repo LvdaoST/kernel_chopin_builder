@@ -7,7 +7,7 @@ on:
       susfs:
         description: '启用 SUSFS / Enable SUSFS'
         type: boolean
-        default: true
+        default: false
       manager_hash:
         description: '可选 BakaSU main CI 提交哈希（留空默认最新成功 main CI）'
         type: string
@@ -107,6 +107,7 @@ jobs:
           git -C "$KERNEL_DIR" fetch --depth=1 origin "$KERNEL_REF"
           git -C "$KERNEL_DIR" checkout --quiet --detach FETCH_HEAD
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
+          chmod +x "$KERNEL_DIR/scripts/config" "$KERNEL_DIR/scripts/kconfig/merge_config.sh"
 
           # Overlay the build tooling this repository owns on top of the
           # upstream source tree. Source files always come from the fork.
