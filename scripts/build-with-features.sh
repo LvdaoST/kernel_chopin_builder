@@ -32,7 +32,7 @@ case "$netfilter" in
     *) printf 'NETFILTER must be true or false\n' >&2; exit 2 ;;
 esac
 
-susfs=${SUSFS:-true}
+susfs=${SUSFS:-false}
 case "$susfs" in
     true|false) ;;
     *) printf 'SUSFS must be true or false\n' >&2; exit 2 ;;

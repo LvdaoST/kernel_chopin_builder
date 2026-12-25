@@ -7,7 +7,7 @@ on:
       susfs:
         description: Enable SUSFS
         type: boolean
-        default: true
+        default: false
       manager_hash:
         description: 'Optional current main-CI commit hash (empty = latest Manager CI main)'
         type: string
@@ -73,6 +73,7 @@ jobs:
           git -C "$KERNEL_DIR" fetch --depth=1 origin "$KERNEL_REF"
           git -C "$KERNEL_DIR" checkout --quiet --detach FETCH_HEAD
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
+          chmod +x "$KERNEL_DIR/scripts/config" "$KERNEL_DIR/scripts/kconfig/merge_config.sh"
 
           cp -a scripts/*.sh "$KERNEL_DIR/scripts/"
           mkdir -p "$KERNEL_DIR/patches" "$KERNEL_DIR/arch/arm64/configs"
