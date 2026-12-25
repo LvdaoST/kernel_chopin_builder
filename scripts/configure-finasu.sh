@@ -38,11 +38,15 @@ required+=(CONFIG_FTRACE=y CONFIG_KPROBE_EVENTS=y CONFIG_TRACING=y
            CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y)
 
 scripts/config --file "$config" "${options[@]}"
+requested_susfs_state=$(scripts/config --file "$config" -s KSU_SUSFS)
+requested_thread_info_state=$(scripts/config --file "$config" -s THREAD_INFO_IN_TASK)
 "$@" olddefconfig
 
 for setting in "${required[@]}"; do
     if ! grep -Fxq -- "$setting" "$config"; then
         printf 'Missing FinaSU configuration: %s\n' "$setting" >&2
+        printf 'Before olddefconfig: KSU_SUSFS=%s THREAD_INFO_IN_TASK=%s\n' \
+            "$requested_susfs_state" "$requested_thread_info_state" >&2
         grep -E '^(# )?CONFIG_(KSU|FTRACE|TRACING|TRACEPOINTS|KPROBES|KRETPROBES|KPROBE_EVENTS|HAVE_SYSCALL_TRACEPOINTS)' \
             "$config" >&2 || true
         exit 1
