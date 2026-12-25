@@ -8,10 +8,12 @@
 - 指定哈希时必须对应 `master` 上一次成功 CI；APK 和证书从同一次 CI 获取。
 - 新旧判断使用 APK 文件名中的 Android 构建号，不比较语义版本。
 - 工作流仅手动触发；不轮询上游 CI。
-- SELinux Hide 默认尝试启用。当前没有可直接安全应用的 BakaSU 4.14 legacy 移植补丁，
-  因此 FinaSU 会继续完成构建并标记 `selinux_hide=unavailable`。以后提供
-  `patches/finasu-bakasu-selinux-hide-4.14.patch` 且它能干净应用时，会标记
-  `selinux_hide=bakasu-legacy`。
+- SELinux Hide 已移植 BakaSU 的 legacy 实现，但只对通过编译验证并列入
+  `patches/finasu-bakasu-selinux-hide-4.14.allowlist` 的 FinaSU 提交启用。
+  当前允许的是 `4a9b5d6a775c29c727e282f2fea658879f93d964`；其它提交会继续完成
+  普通构建并标记 `selinux_hide=unavailable`。
+- 固定内核不含 SUSFS，因此 FinaSU 工作流的 `susfs` 默认值改为 `false`，
+  使用 tracepoint hook 后端。
 
 ## 上游 APK 下载
 
@@ -29,6 +31,7 @@
 | 输入 | 默认 | 说明 |
 | --- | --- | --- |
 | `manager_hash` | 空 | FinaSU `master` CI 的 7–40 位提交哈希；空表示最新成功 CI |
+| `susfs` | `false` | 固定内核没有 SUSFS；开启会明确失败 |
 
 所有构建信息都写入 `build-info.txt`，包括管理器提交、构建号、CI 地址和
 `selinux_hide` 状态。

@@ -7,7 +7,7 @@ on:
       susfs:
         description: '启用 SUSFS / Enable SUSFS'
         type: boolean
-        default: true
+        default: false
       manager_hash:
         description: '可选 FinaSU master CI 提交哈希（留空默认最新成功 master CI）'
         type: string

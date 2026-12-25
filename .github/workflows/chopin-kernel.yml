@@ -7,7 +7,7 @@ on:
       susfs:
         description: Enable SUSFS
         type: boolean
-        default: true
+        default: false
       manager_hash:
         description: 'Optional master-CI commit hash (empty = latest successful master CI)'
         type: string

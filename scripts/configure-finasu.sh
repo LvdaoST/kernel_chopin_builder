@@ -18,15 +18,18 @@ if [[ -f security/selinux/include/security.h ]] &&
     legacy_selinux=true
 fi
 
-if [[ "$legacy_selinux" == true && "$susfs" != true ]]; then
-    printf 'FinaSU on a pre-5.7 SELinux tree requires SUSFS Inline hooks; use susfs=true.\n' >&2
+if [[ "$susfs" == true ]] &&
+    { [[ ! -f fs/susfs.c ]] || [[ ! -f include/linux/susfs.h ]]; }; then
+    printf 'SUSFS was requested, but this kernel tree does not contain SUSFS.\n' >&2
     exit 1
 fi
 
-options=(-e KSU -e KALLSYMS -e KALLSYMS_ALL -e DEBUG_KERNEL -e KPROBES -e EXT4_FS
+options=(-e MODULES -e KSU -e KALLSYMS -e KALLSYMS_ALL -e DEBUG_KERNEL
+         -e FTRACE -e KPROBES -e KRETPROBES -e KPROBE_EVENTS -e EXT4_FS
          -e SECURITY -e SECURITY_NETWORK -e SECURITY_SELINUX
-         -e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
-required=(CONFIG_KSU=y CONFIG_KALLSYMS_ALL=y CONFIG_DEBUG_KERNEL=y CONFIG_KPROBES=y
+         -d KSU_HOOK_SUSFS_INLINE)
+required=(CONFIG_MODULES=y CONFIG_KSU=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y
+          CONFIG_DEBUG_KERNEL=y CONFIG_KPROBES=y CONFIG_KRETPROBES=y
           CONFIG_EXT4_FS=y CONFIG_SECURITY_SELINUX=y)
 
 if [[ "$susfs" == true ]]; then
@@ -36,11 +39,15 @@ else
     options+=(-d KSU_SUSFS)
 fi
 
-if [[ "$legacy_selinux" == true ]]; then
+if [[ "$legacy_selinux" == true && "$susfs" == true ]]; then
     options+=(-d KSU_HOOK_TRACEPOINT -e KSU_HOOK_SUSFS_INLINE)
     required+=('CONFIG_KSU_HOOK_SUSFS_INLINE=y' '# CONFIG_KSU_HOOK_TRACEPOINT is not set')
 else
-    required+=(CONFIG_KSU_HOOK_TRACEPOINT=y)
+    options+=(-e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
+    required+=(CONFIG_FTRACE=y CONFIG_KPROBE_EVENTS=y CONFIG_TRACING=y
+               CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
+               CONFIG_KSU_HOOK_TRACEPOINT=y
+               '# CONFIG_KSU_HOOK_SUSFS_INLINE is not set')
 fi
 
 scripts/config --file "$config" "${options[@]}"

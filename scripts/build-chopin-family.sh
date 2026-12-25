@@ -25,7 +25,7 @@ case "$netfilter" in
     *) printf 'NETFILTER must be true or false\n' >&2; exit 2 ;;
 esac
 
-susfs=${SUSFS:-true}
+susfs=${SUSFS:-false}
 case "$susfs" in
     true|false) ;;
     *) printf 'SUSFS must be true or false\n' >&2; exit 2 ;;
@@ -56,7 +56,18 @@ flock 9
 unset KBUILD_KSU
 bakasu_commit=none
 if [[ "$manager" != stock ]]; then
-    bash scripts/prepare-ksu.sh "$manager"
+    finasu_ready=false
+    if [[ -n ${FINASU_REF:-} && -f drivers/kernelsu/Kconfig && -f .selinux-hide-status ]]; then
+        prepared_commit=$(git -C drivers/kernelsu rev-parse HEAD 2>/dev/null || true)
+        case "$prepared_commit" in
+            "${FINASU_REF}"*) finasu_ready=true ;;
+        esac
+    fi
+    if [[ $finasu_ready == true ]]; then
+        printf 'Using prepared FinaSU checkout (%s)\n' "$prepared_commit"
+    else
+        bash scripts/prepare-ksu.sh "$manager"
+    fi
     export KBUILD_KSU=1
     bakasu_commit=$(git -C drivers/kernelsu rev-parse HEAD)
 fi

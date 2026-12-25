@@ -1,0 +1,26 @@
+diff --git a/kernel/hook/arm64/patch_memory.c b/kernel/hook/arm64/patch_memory.c
+index a189e95f..f88d7827 100644
+--- a/kernel/hook/arm64/patch_memory.c
++++ b/kernel/hook/arm64/patch_memory.c
+@@ -51,6 +51,10 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
+     if (pud_leaf(*pud)) {
+         return __pfn_to_phys(pud_pfn(*pud)) + ((addr & ~PUD_MASK));
+     }
++#elif defined(pud_sect)
++    if (pud_sect(*pud)) {
++        return __pfn_to_phys(pud_pfn(*pud)) + ((addr & ~PUD_MASK));
++    }
+ #endif
+ 
+     pmd = pmd_offset(pud, addr);
+@@ -58,6 +62,10 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
+     if (pmd_leaf(*pmd)) {
+         return __pfn_to_phys(pmd_pfn(*pmd)) + ((addr & ~PMD_MASK));
+     }
++#elif defined(pmd_sect)
++    if (pmd_sect(*pmd)) {
++        return __pfn_to_phys(pmd_pfn(*pmd)) + ((addr & ~PMD_MASK));
++    }
+ #endif
+ 
+     if (pmd_none(*pmd) || pmd_bad(*pmd))
