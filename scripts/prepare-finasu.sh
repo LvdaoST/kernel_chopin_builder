@@ -77,8 +77,10 @@ state_key=$(
     } | sha256sum | awk '{print $1}'
 )
 
+prepared_commit=$(git -C drivers/kernelsu rev-parse HEAD 2>/dev/null || true)
 if [[ -f $state_file && -f .selinux-hide-status && -f drivers/kernelsu/Kconfig ]] &&
-    [[ $(<"$state_file") == "$state_key" ]]; then
+    [[ $(<"$state_file") == "$state_key" ]] &&
+    [[ $prepared_commit == "$ref"* ]]; then
     selinux_hide_status=$(<.selinux-hide-status)
     printf 'FinaSU %s already prepared (%s), selinux_hide=%s\n' \
         "$ref" "$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || echo unknown)" \
@@ -168,9 +170,12 @@ if ! grep -q 'define MODULE_IMPORT_NS' "$dir/kernel/core/init.c"; then
         "$dir/kernel/core/init.c"
 fi
 
-# FinaSU's setup uses `ln -sf`, which follows an existing symlink instead of
-# replacing it. Drop the previous manager link first so drivers/kernelsu
-# really points at this checkout.
+# The pinned kernel vendors a real drivers/kernelsu directory. FinaSU's setup
+# uses `ln -sf`, which would create a link inside that directory instead of
+# replacing it, so remove the vendored driver before linking this checkout.
+if [[ -e drivers/kernelsu && ! -L drivers/kernelsu ]]; then
+    rm -rf -- drivers/kernelsu
+fi
 if [[ -L drivers/kernelsu ]]; then
     rm -f drivers/kernelsu
 fi
