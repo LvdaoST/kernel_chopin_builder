@@ -1,0 +1,13 @@
+name: Register manager branch feature workflow
+
+on:
+  workflow_dispatch:
+
+jobs:
+  select-manager-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require a manager branch
+        run: |
+          echo "Select workflow/bakasu, workflow/finasu, or workflow/sukisu-nova." >&2
+          exit 1
