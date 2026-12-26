@@ -16,8 +16,8 @@
 
 ## 共同规则
 
-- 内核固定为 `LvdaoST/mt6891-4.19-kernel-build` 的
-  `995a9ef0d5c402d868e232963fed2c3037583a80`。
+- 内核固定为 `LvdaoST/android_kernel_xiaomi_chopin-4.19` 的
+  `afdd1c16ad56462eea06bf944eeb8c63f77cb116`。
 - 管理器默认跟随稳定分支最新成功 CI；`manager_hash` 可指定对应 CI 的提交。
 - 新旧只使用 Android 构建号，不比较语义版本。
 - BakaSU 和 SukiSU Nova 使用原生 SELinux Hide；FinaSU 的 BakaSU legacy 移植已通过
