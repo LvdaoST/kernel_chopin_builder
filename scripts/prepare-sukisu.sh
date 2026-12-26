@@ -22,6 +22,11 @@ fi
 git -C "$dir" fetch --depth=1 origin "$ref"
 git -C "$dir" checkout --quiet --detach FETCH_HEAD
 
+# The pinned kernel vendors a real drivers/kernelsu directory (classic
+# KernelSU). Replace it so the symlink actually points at SukiSU Nova.
+if [[ -e drivers/kernelsu && ! -L drivers/kernelsu ]]; then
+    rm -rf -- drivers/kernelsu
+fi
 if [[ -L drivers/kernelsu ]]; then
     rm -f drivers/kernelsu
 fi

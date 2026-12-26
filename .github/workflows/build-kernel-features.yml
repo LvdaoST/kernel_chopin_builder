@@ -117,10 +117,6 @@ jobs:
 
           printf 'source=%s\nref=%s\ncommit=%s\n' "$KERNEL_REPO" "$KERNEL_REF" \
             "$(git -C "$KERNEL_DIR" rev-parse HEAD)"
-          if [[ -f "$KERNEL_DIR/drivers/kernelsu/Kconfig" ]]; then
-            printf 'BakaSU ready: %s\n' \
-              "$(git -C "$KERNEL_DIR/drivers/kernelsu" rev-parse --short HEAD)"
-          fi
 
       - name: Install build dependencies
         run: |
@@ -204,12 +200,33 @@ jobs:
           KP_TARGET_COMPILE: ${{ env.KP_TARGET_COMPILE }}
         run: bash scripts/prepare-kpatch-next.sh build-tools
 
+      - name: Apply SUSFS kernel patch
+        if: inputs.susfs
+        shell: bash
+        working-directory: kernel
+        run: bash scripts/prepare-susfs.sh
+
       - name: Prepare KSU manager
         shell: bash
         working-directory: kernel
         env:
           MANAGER: sukisu
-        run: bash scripts/prepare-ksu.sh "$MANAGER"
+          SUSFS: ${{ inputs.susfs }}
+          SUKISU_KERNEL_REPO: https://github.com/SukiSU-Nova/SukiSU-Nova.git
+        run: |
+          if [[ "$SUSFS" == true ]]; then
+            # SukiSU-Nova main no longer carries the SUSFS kernel config.
+            # builtin-new is the branch that provides the SUSFS inline hooks;
+            # the manager APK still comes from the Manager CI main release.
+            SUKISU_REF=$(git ls-remote "$SUKISU_KERNEL_REPO" refs/heads/builtin-new | awk '{print $1}')
+            [[ -n "$SUKISU_REF" ]] || {
+              echo 'Could not resolve SukiSU-Nova builtin-new kernel source' >&2
+              exit 1
+            }
+            export SUKISU_REF
+            printf 'SUSFS enabled: using SukiSU-Nova builtin-new kernel source %s\n' "$SUKISU_REF"
+          fi
+          bash scripts/prepare-ksu.sh "$MANAGER"
 
       - name: Apply NoMount integration
         if: inputs.nomount
