@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       manager_hash:
-        description: '可选 FinaSU master CI 提交哈希（留空默认最新成功 master CI）'
+        description: '可选 FinaSU master CI 提交哈希（留空默认最新可用 master CI）'
         type: string
         required: false
         default: ''

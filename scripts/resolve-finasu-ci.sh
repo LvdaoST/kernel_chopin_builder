@@ -43,36 +43,62 @@ api_get() {
     curl "${curl_common[@]}" -o "$output" "$url"
 }
 
-runs_url='https://api.github.com/repos/LyraVoid/FinaSU/actions/workflows/build-manager.yml/runs?branch=master&status=success&per_page=100'
-api_get "$runs_url" "$tmp/runs.json"
-
-read -r run_id run_number commit run_url < <(python3 - "$tmp/runs.json" "$requested" <<'PY' | tr -d '\r'
+runs_base='https://api.github.com/repos/LyraVoid/FinaSU/actions/workflows/build-manager.yml/runs?branch=master&per_page=100'
+: > "$tmp/candidates"
+for page in $(seq 1 10); do
+    api_get "${runs_base}&page=${page}" "$tmp/runs.json"
+    page_count=$(python3 - "$tmp/runs.json" "$requested" "$tmp/candidates" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 requested = sys.argv[2]
-for run in data.get("workflow_runs", []):
-    if run.get("event") != "push" or run.get("conclusion") != "success":
-        continue
-    sha = run.get("head_sha", "")
-    if requested and not sha.startswith(requested):
-        continue
-    print(run["id"], run.get("run_number", ""), sha, run.get("html_url", ""))
-    break
+runs = data.get("workflow_runs", [])
+with open(sys.argv[3], "a", encoding="utf-8") as out:
+    for run in runs:
+        if run.get("event") != "push" or run.get("status") != "completed":
+            continue
+        sha = run.get("head_sha", "")
+        if requested and not sha.startswith(requested):
+            continue
+        print(
+            run["id"],
+            run.get("run_number", ""),
+            sha,
+            run.get("html_url", ""),
+            run.get("conclusion", ""),
+            file=out,
+        )
+print(len(runs))
 PY
 )
+    (( page_count < 100 )) && break
+done
 
-[[ -n $run_id ]] || {
-    printf 'No successful FinaSU master CI was found%s\n' \
-        "${requested:+ for $requested}" >&2
-    exit 1
-}
+run_id=""
+while read -r candidate_id run_number commit run_url conclusion; do
+    api_get \
+        "https://api.github.com/repos/LyraVoid/FinaSU/actions/runs/$candidate_id/jobs?per_page=100" \
+        "$tmp/jobs.json"
+    # A run can fail because of an unrelated matrix job after both manager
+    # jobs and their artifact have completed successfully.
+    if ! python3 - "$tmp/jobs.json" <<'PY'
+import json
+import sys
 
-api_get \
-    "https://api.github.com/repos/LyraVoid/FinaSU/actions/runs/$run_id/artifacts?per_page=100" \
-    "$tmp/artifacts.json"
-artifact_id=$(python3 - "$tmp/artifacts.json" <<'PY' | tr -d '\r'
+jobs = json.load(open(sys.argv[1], encoding="utf-8")).get("jobs", [])
+conclusions = {job.get("name"): job.get("conclusion") for job in jobs}
+required = ("build-manager", "repack-manager")
+raise SystemExit(0 if all(conclusions.get(name) == "success" for name in required) else 1)
+PY
+    then
+        continue
+    fi
+
+    api_get \
+        "https://api.github.com/repos/LyraVoid/FinaSU/actions/runs/$candidate_id/artifacts?per_page=100" \
+        "$tmp/artifacts.json"
+    candidate_artifact=$(python3 - "$tmp/artifacts.json" <<'PY' | tr -d '\r'
 import json
 import sys
 
@@ -82,8 +108,20 @@ for artifact in json.load(open(sys.argv[1], encoding="utf-8")).get("artifacts", 
         break
 PY
 )
-[[ -n $artifact_id ]] || {
-    printf 'FinaSU CI run %s has no unexpired manager artifact\n' "$run_id" >&2
+    [[ -n $candidate_artifact ]] || continue
+
+    run_id=$candidate_id
+    artifact_id=$candidate_artifact
+    if [[ $conclusion != success ]]; then
+        printf 'Accepting FinaSU run %s: workflow=%s, build-manager and repack-manager succeeded\n' \
+            "$run_id" "${conclusion:-unknown}"
+    fi
+    break
+done < <(tr -d '\r' < "$tmp/candidates")
+
+[[ -n $run_id ]] || {
+    printf 'No usable FinaSU master CI was found%s\n' \
+        "${requested:+ for $requested}" >&2
     exit 1
 }
 
