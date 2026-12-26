@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       manager_hash:
-        description: 'Optional main-CI commit hash (empty = latest successful main CI)'
+        description: 'Optional main-CI commit hash (empty = latest usable main CI)'
         type: string
         required: false
         default: ''

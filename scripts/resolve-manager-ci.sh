@@ -105,7 +105,7 @@ EOF
 
 resolve_github() {
     local repo_url=$1 api_repo=$2 branch=$3 workflow_file=$4 workflow_name=$5
-    local artifact_name=$6 runs="$tmp/runs.json"
+    local artifact_name=$6 required_job=${7:-} runs="$tmp/runs.json"
     local page url
     local run_id="" run_number="" commit="" url_html="" artifact_id=""
     local requested=${requested_hash,,}
@@ -115,50 +115,61 @@ resolve_github() {
         exit 2
     fi
 
+    : > "$tmp/candidates"
     for page in 1 2 3 4 5 6 7 8 9 10; do
-        url="https://api.github.com/repos/$api_repo/actions/workflows/$workflow_file/runs?branch=$branch&status=success&per_page=100&page=$page"
+        url="https://api.github.com/repos/$api_repo/actions/workflows/$workflow_file/runs?branch=$branch&per_page=100&page=$page"
         github_api "$url" "$runs"
-        read -r run_id run_number commit url_html < <(python3 - "$runs" "$requested" <<'PY'
+        page_count=$(python3 - "$runs" "$requested" "$tmp/candidates" <<'PY'
 import json
 import sys
 
-runs_path, requested = sys.argv[1:]
+runs_path, requested, candidates_path = sys.argv[1:]
 data = json.load(open(runs_path, encoding="utf-8"))
-for run in data.get("workflow_runs", []):
-    if run.get("event") != "push" or run.get("conclusion") != "success":
-        continue
-    sha = run.get("head_sha", "")
-    if requested and not sha.startswith(requested):
-        continue
-    print(run["id"], run.get("run_number", ""), sha, run.get("html_url", ""))
-    break
+runs = data.get("workflow_runs", [])
+with open(candidates_path, "a", encoding="utf-8") as out:
+    for run in runs:
+        if run.get("event") != "push" or run.get("status") != "completed":
+            continue
+        sha = run.get("head_sha", "")
+        if requested and not sha.startswith(requested):
+            continue
+        print(
+            run["id"],
+            run.get("run_number", ""),
+            sha,
+            run.get("html_url", ""),
+            run.get("conclusion", ""),
+            file=out,
+        )
+print(len(runs))
 PY
 )
-        run_id=${run_id%$'\r'}
-        url_html=${url_html%$'\r'}
-        if [[ -n $run_id ]]; then
-            break
-        fi
-        if [[ $(python3 - "$runs" <<'PY'
-import json
-import sys
-print(len(json.load(open(sys.argv[1], encoding="utf-8")).get("workflow_runs", [])))
-PY
-) -lt 100 ]]; then
-            break
-        fi
+        (( page_count < 100 )) && break
     done
 
-    [[ -n $run_id ]] || {
-        printf 'No successful %s CI on %s%s was found\n' \
-            "$workflow_name" "$branch" \
-            "${requested_hash:+ for $requested_hash}" >&2
-        exit 1
-    }
+    run_id=""
+    while read -r candidate_id run_number commit url_html conclusion; do
+        if [[ -n $required_job ]]; then
+            github_api \
+                "https://api.github.com/repos/$api_repo/actions/runs/$candidate_id/jobs?per_page=100" \
+                "$tmp/jobs.json"
+            if ! python3 - "$tmp/jobs.json" "$required_job" <<'PY'
+import json
+import sys
 
-    local artifacts_url="https://api.github.com/repos/$api_repo/actions/runs/$run_id/artifacts?per_page=100"
-    github_api "$artifacts_url" "$tmp/artifacts.json"
-    artifact_id=$(python3 - "$tmp/artifacts.json" "$artifact_name" <<'PY'
+jobs = json.load(open(sys.argv[1], encoding="utf-8")).get("jobs", [])
+required = sys.argv[2]
+raise SystemExit(0 if any(job.get("name") == required and job.get("conclusion") == "success" for job in jobs) else 1)
+PY
+            then
+                continue
+            fi
+        fi
+
+        github_api \
+            "https://api.github.com/repos/$api_repo/actions/runs/$candidate_id/artifacts?per_page=100" \
+            "$tmp/artifacts.json"
+        candidate_artifact=$(python3 - "$tmp/artifacts.json" "$artifact_name" <<'PY' | tr -d '\r'
 import json
 import sys
 
@@ -168,10 +179,22 @@ for artifact in json.load(open(sys.argv[1], encoding="utf-8")).get("artifacts", 
         break
 PY
 )
-    artifact_id=${artifact_id%$'\r'}
-    [[ -n $artifact_id ]] || {
-        printf 'No unexpired %s artifact was found for %s CI run %s\n' \
-            "$artifact_name" "$workflow_name" "$run_id" >&2
+        [[ -n $candidate_artifact ]] || continue
+
+        run_id=$candidate_id
+        artifact_id=$candidate_artifact
+        if [[ $conclusion != success ]]; then
+            printf 'Accepting %s run %s: workflow=%s, %s succeeded\n' \
+                "$workflow_name" "$run_id" "${conclusion:-unknown}" \
+                "${required_job:-required artifact producer}"
+        fi
+        break
+    done < <(tr -d '\r' < "$tmp/candidates")
+
+    [[ -n $run_id ]] || {
+        printf 'No usable %s CI on %s%s was found\n' \
+            "$workflow_name" "$branch" \
+            "${requested_hash:+ for $requested_hash}" >&2
         exit 1
     }
 
@@ -268,7 +291,7 @@ case "$manager" in
     bakasu)
         resolve_github \
             https://github.com/Baka-SU/BakaSU.git Baka-SU/BakaSU main \
-            build-manager.yml 'Manager CI' Manager-release 30700
+            build-manager.yml 'Manager CI' Manager-release 'repack-manager (release, mobile)'
         ;;
     finasu)
         resolve_github \

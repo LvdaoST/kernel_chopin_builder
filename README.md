@@ -5,7 +5,8 @@
 - 内核固定为 `LvdaoST/android_kernel_xiaomi_chopin-4.19` 的
   `afdd1c16ad56462eea06bf944eeb8c63f77cb116`。
 - `manager_hash` 留空时解析 BakaSU `main` 上最近一次成功的 `Manager CI`。
-- 指定 `manager_hash` 时必须对应 `main` 上一次成功 CI，并取得同次构建的 APK。
+- `manager_hash` 留空时解析 `main` 上最近一次可用 CI：`repack-manager (release, mobile)`
+  成功且 `Manager-release` artifact 未过期；指定哈希时也必须对应可用 CI。
 - 新旧判断使用 APK 文件名中的 Android 构建号，不比较语义版本。
 - 工作流仅手动触发；不轮询上游 CI。
 - BakaSU 使用原生 SELinux Hide，构建信息标记 `selinux_hide=native`。
@@ -27,6 +28,6 @@ GitHub 的跨仓库 Actions artifact 下载通常需要额外权限。请为构�
 
 | 输入 | 默认 | 说明 |
 | --- | --- | --- |
-| `manager_hash` | 空 | BakaSU `main` CI 的 7–40 位提交哈希；空表示最新成功 CI |
+| `manager_hash` | 空 | BakaSU `main` CI 的 7–40 位提交哈希；空表示最新可用 CI |
 
 所有构建信息都写入 `build-info.txt`，包括管理器提交、构建号、CI 地址和内核提交。
