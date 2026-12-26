@@ -66,8 +66,8 @@ permissions:
   contents: write
 
 env:
-  KERNEL_REPO: https://github.com/LvdaoST/mt6891-4.19-kernel-build
-  KERNEL_REF: 995a9ef0d5c402d868e232963fed2c3037583a80
+  KERNEL_REPO: https://github.com/LvdaoST/android_kernel_xiaomi_chopin-4.19
+  KERNEL_REF: afdd1c16ad56462eea06bf944eeb8c63f77cb116
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
   REKERNEL_REF: ${{ inputs.rekernel_ref || '11.7' }}
@@ -107,6 +107,11 @@ jobs:
           git -C "$KERNEL_DIR" checkout --quiet --detach FETCH_HEAD
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
           chmod +x "$KERNEL_DIR/scripts/config" "$KERNEL_DIR/scripts/kconfig/merge_config.sh"
+          if [[ ! -f "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig" &&
+                -f "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" ]]; then
+            cp "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" \
+              "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig"
+          fi
 
           # Overlay the build tooling this repository owns on top of the
           # upstream source tree. Source files always come from the fork.
