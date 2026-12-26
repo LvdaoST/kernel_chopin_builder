@@ -229,6 +229,7 @@ jobs:
               exit 1
             }
             export SUKISU_REF
+            printf 'SUKISU_REF=%s\n' "$SUKISU_REF" >> "$GITHUB_ENV"
             printf 'SUSFS enabled: using SukiSU-Nova builtin-new kernel source %s\n' "$SUKISU_REF"
           fi
           bash scripts/prepare-ksu.sh "$MANAGER"
