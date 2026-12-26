@@ -78,3 +78,10 @@ if [ -e drivers/kernelsu ] && [ ! -L drivers/kernelsu ]; then
 fi
 rm -f drivers/kernelsu
 ln -s ../.bakasu/KernelSU/kernel drivers/kernelsu
+
+if ! grep -q 'kernelsu' drivers/Makefile; then
+	printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+fi
+if ! grep -q 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig; then
+	sed -i '0,/^endmenu/s//source "drivers\/kernelsu\/Kconfig"\nendmenu/' drivers/Kconfig
+fi
