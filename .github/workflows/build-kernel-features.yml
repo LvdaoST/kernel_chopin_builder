@@ -116,7 +116,9 @@ jobs:
           # upstream source tree. Source files always come from the fork.
           cp -a scripts/*.sh "$KERNEL_DIR/scripts/"
           mkdir -p "$KERNEL_DIR/patches" "$KERNEL_DIR/arch/arm64/configs"
-          cp -a patches/. "$KERNEL_DIR/patches/"
+          if [[ -d patches ]]; then
+            cp -a patches/. "$KERNEL_DIR/patches/"
+          fi
           cp -a arch/arm64/configs/*.config "$KERNEL_DIR/arch/arm64/configs/"
 
           printf 'source=%s\nref=%s\ncommit=%s\n' "$KERNEL_REPO" "$KERNEL_REF" \
