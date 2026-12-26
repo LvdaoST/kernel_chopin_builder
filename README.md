@@ -20,9 +20,9 @@
 
 | 分支 | 管理器 | 4.14 驱动与管理器策略 |
 | --- | --- | --- |
-| `workflow/bakasu` | BakaSU | 使用 Hwhmi 4.14 源码树内置的 BakaSU 驱动子模块及与它配套的稳定管理器能力 |
-| `workflow/sukisu-nova` | SukiSU Nova | 使用 4.14 基线锁定的 `builtin-new` 驱动提交及与其证书默认值配套的官方管理器 |
-| `workflow/finasu` | FinaSU | 固定 `v2.0.6`，并与 `patches/finasu-v2.0.6-4.14-legacy-selinux.patch` 配套 |
+| `workflow/bakasu` | BakaSU | BakaSU `main` 最新可用 `Manager CI`；驱动使用同一次 CI 提交 |
+| `workflow/sukisu-nova` | SukiSU Nova | Codeberg `manager-ci` 最新滚动发布；SUSFS 驱动使用最新 `builtin-new` |
+| `workflow/finasu` | FinaSU | FinaSU `master` 最新可用 `Build Manager` CI；APK、证书和驱动同源 |
 
 每个分支包含自己的完整工作流、脚本、配置和补丁，只构建对应管理器，不再把三个管理器
 放在同一个入口里选择。工作流均为手动 `workflow_dispatch`。
@@ -32,23 +32,21 @@
 
 ## 4.14 兼容规则
 
-- 回切恢复了原先针对 4.14 锁定的管理器版本策略，不再让这些分支跟随面向 4.19 的最新
-  管理器 CI，也不使用 4.19.325 源码或 SUSFS v2.4 补丁。
-- BakaSU 直接复用 4.14 源码树内置的驱动与接线；只有源码没有内置 BakaSU 时才回退到
-  上游准备脚本。
-- SukiSU Nova 在 4.14 上默认固定
-  `5a3ec4145059ed2c4f22c70a16a28a616e104c33`。启用 SUSFS 时使用 SUSFS Inline hook；
-  关闭 SUSFS 时使用 `KSU_TAMPER_SYSCALL_TABLE`。其内置 KPM 需要 Linux 5.10+，在
-  4.14 上会关闭；需要 KPatch-Next/KPM 时使用完整构建工作流。
+- 回切只更换内核源码基线和必要的旧内核兼容补丁，不把管理器 CI 跟随逻辑降级成固定
+  版本。三个分支默认都选择当前最新的可用管理器构建。
+- BakaSU 用 Manager CI 返回的 `main` 提交替换旧内置子模块，保证驱动与 APK 同源。
 - FinaSU 的 4.14 legacy 补丁处理旧 SELinux policy、pre-4.17 syscall ABI、旧
-  fsnotify、seccomp、task work、nofault 用户拷贝和预初始化 runner UAPI 等差异。
-  FinaSU 在 4.14 上必须启用 SUSFS，并使用 SUSFS Inline hook。
+  fsnotify、页表/内存刷新、seccomp、task work、nofault 用户拷贝和旧 SUSFS 调用点等
+  差异。FinaSU 在 4.14 上必须启用 SUSFS，并使用 SUSFS Inline hook。
+- SukiSU Nova 启用 SUSFS 时锁定最新 `builtin-new` 并使用 SUSFS Inline hook；关闭
+  SUSFS 时使用 Manager CI 的 main 提交和 `KSU_TAMPER_SYSCALL_TABLE`。其内置 KPM
+  需要 Linux 5.10+，在 4.14 上会关闭。
 
 ## FinaSU 的 4.14 限制
 
 | 功能 | 状态 |
 | --- | --- |
-| SELinux Hide | 4.14 legacy 兼容补丁不启用该功能 |
+| SELinux Hide | 仅对 allowlist 中列出的 FinaSU 提交尝试 BakaSU legacy 移植 |
 | Preinit | 驱动可编译，但目标 4.14 `fs/exec.c` 没有调用点，不会触发 |
 | Netisolate | pre-4.17 syscall ABI 下不可用 |
 | FinaSU + 关闭 SUSFS | 不支持，配置阶段会失败 |
@@ -62,4 +60,5 @@
 - NoMount 以非 GKI built-in 方式集成。
 - 可选扩展 NETFILTER、Droidspaces-OSS 和自定义内核名称后缀。
 - 完整构建可集成 Re:Kernel、KPatch-Next/KPM，并生成 AnyKernel3。
-- 构建产物记录实际内核提交、管理器提交和配置，便于确认内核确实来自 4.14 基线。
+- 构建产物记录实际内核提交、管理器 CI 构建号/提交/链接和配置，便于确认源码与管理器
+  来源。
