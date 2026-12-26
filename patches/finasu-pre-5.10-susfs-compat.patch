@@ -25,7 +25,7 @@ index 38d58355..856e00d1 100644
  
  #include "feature/kernel_umount.h"
  #include "klog.h" // IWYU pragma: keep
-@@ -41,7 +44,32 @@ static const struct ksu_feature_handler kernel_umount_handler = {
+@@ -41,7 +44,36 @@ static const struct ksu_feature_handler kernel_umount_handler = {
      .set_handler = kernel_umount_feature_set,
  };
  
@@ -46,7 +46,11 @@ index 38d58355..856e00d1 100644
 +
 +    old_fs = get_fs();
 +    set_fs(KERNEL_DS);
++#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 17, 0)
++    ret = sys_umount((char __user *)usermnt, flags);
++#else
 +    ret = ksys_umount((char __user *)usermnt, flags);
++#endif
 +    set_fs(old_fs);
 +
 +    path_put(path);
