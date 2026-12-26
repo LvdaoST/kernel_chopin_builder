@@ -164,7 +164,7 @@ import sys
 
 for artifact in json.load(open(sys.argv[1], encoding="utf-8")).get("artifacts", []):
     if artifact.get("name") == sys.argv[2] and not artifact.get("expired"):
- print(artifact["id"])
+        print(artifact["id"])
         break
 PY
 )
