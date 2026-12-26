@@ -10,6 +10,7 @@ hide_patch=${FINASU_BAKASU_HIDE_PATCH:-patches/finasu-bakasu-selinux-hide-4.14.p
 hide_allowlist=${FINASU_BAKASU_HIDE_ALLOWLIST:-patches/finasu-bakasu-selinux-hide-4.14.allowlist}
 patch_memory_patch=${FINASU_4_19_PATCH_MEMORY:-patches/finasu-4.19-patch-memory.patch}
 susfs_compat_patch=${FINASU_SUSFS_COMPAT_PATCH:-patches/finasu-4.19-susfs-compat.patch}
+path_hide_patch=${FINASU_4_19_PATH_HIDE_PATCH:-patches/finasu-4.19-path-hide.patch}
 initial_hide_commit=4a9b5d6a775c29c727e282f2fea658879f93d964
 [[ -n $ref ]] || { printf 'FinaSU: a CI-resolved commit hash is required\n' >&2; exit 2; }
 
@@ -68,6 +69,7 @@ hide_file=$(resolve_repo_file "$hide_patch")
 hide_allowlist_file=$(resolve_repo_file "$hide_allowlist")
 patch_memory_file=$(resolve_repo_file "$patch_memory_patch")
 susfs_compat_file=$(resolve_repo_file "$susfs_compat_patch")
+path_hide_file=$(resolve_repo_file "$path_hide_patch")
 state_file="$repo_root/.finasu-prepare-state"
 state_key=$(
     {
@@ -77,6 +79,7 @@ state_key=$(
         file_hash "$hide_file"
         file_hash "$hide_allowlist_file"
         file_hash "$susfs_compat_file"
+        file_hash "$path_hide_file"
     } | sha256sum | awk '{print $1}'
 )
 
@@ -165,6 +168,18 @@ if ! grep -q 'struct selinux_policy' security/selinux/include/security.h 2>/dev/
             printf 'FinaSU: applied 4.19 SUSFS compatibility patch\n'
         else
             printf 'FinaSU: 4.19 SUSFS compatibility patch does not apply to %s\n' "$ref" >&2
+            exit 1
+        fi
+    fi
+
+    if [[ -f "$dir/kernel/feature/path_hide.c" && -f "$path_hide_file" ]]; then
+        if git -C "$dir" apply --reverse --check "$path_hide_file" 2>/dev/null; then
+            printf 'FinaSU: 4.19 path_hide compatibility patch is already applied\n'
+        elif git -C "$dir" apply --check "$path_hide_file" 2>/dev/null; then
+            git -C "$dir" apply "$path_hide_file"
+            printf 'FinaSU: disabled path_hide on pre-5.6 kernels\n'
+        else
+            printf 'FinaSU: 4.19 path_hide compatibility patch does not apply to %s\n' "$ref" >&2
             exit 1
         fi
     fi

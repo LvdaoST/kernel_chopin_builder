@@ -1,0 +1,12 @@
+diff --git a/kernel/feature/path_hide.c b/kernel/feature/path_hide.c
+--- a/kernel/feature/path_hide.c
++++ b/kernel/feature/path_hide.c
+@@ -53,7 +53,7 @@
+ #include "ksu.h"
+ #include "util.h"
+ 
+-#if defined(__aarch64__)
++#if defined(__aarch64__) && LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+ 
+ #ifndef fd_file
+ #define fd_file(fd) ((fd).file)
