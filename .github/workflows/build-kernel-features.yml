@@ -1,5 +1,5 @@
-name: Chopin SukiSU Nova 内核构建 / Chopin SukiSU Nova kernel build
-run-name: Chopin SukiSU Nova 内核构建（${{ inputs.susfs && ' + SUSFS' || '' }} / ${{ inputs.integrations }}）
+name: Chopin SukiSU Nova kernel build
+run-name: Chopin SukiSU Nova kernel${{ inputs.susfs && ' + SUSFS' || '' }} / ${{ inputs.integrations }}
 
 on:
   workflow_dispatch:
@@ -7,9 +7,19 @@ on:
       susfs:
         description: '启用 SUSFS / Enable SUSFS'
         type: boolean
-        default: false
-      manager_hash:
-        description: '可选当前 Manager CI main 提交哈希（留空默认最新 main 构建）'
+        default: true
+      sukisu_ref:
+        description: 'SukiSU-Nova 分支/提交（留空默认 builtin-new 锁定的提交）'
+        type: string
+        required: false
+        default: ''
+      manager_sign_size:
+        description: '管理器证书大小覆盖，如 0x2cc（留空自动解析）'
+        type: string
+        required: false
+        default: ''
+      manager_sign_hash:
+        description: '管理器证书 SHA-256 覆盖（留空自动解析）'
         type: string
         required: false
         default: ''
@@ -61,18 +71,23 @@ on:
         type: string
         required: false
         default: ''
+      kernel_ref:
+        description: '内核源码分支、标签或提交 / Kernel source branch, tag, or commit（留空默认固定 4.14.357）'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
 env:
-  KERNEL_REPO: https://github.com/LvdaoST/android_kernel_xiaomi_chopin-4.19
-  KERNEL_REF: afdd1c16ad56462eea06bf944eeb8c63f77cb116
+  KERNEL_REPO: https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin
+  KERNEL_REF: ${{ inputs.kernel_ref || '2e4661646a635ef03ad6786ac892c6aa3eff168e' }}
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
   REKERNEL_REF: ${{ inputs.rekernel_ref || '11.7' }}
   KP_REF: ${{ inputs.kpatch_ref || 'main' }}
-  MANAGER: sukisu
+  SUKISU_REF: ${{ inputs.sukisu_ref || '5a3ec4145059ed2c4f22c70a16a28a616e104c33' }}
 
 jobs:
   build:
@@ -84,18 +99,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve latest SukiSU Nova Manager CI main
-        shell: bash
-        env:
-          MANAGER_HASH: ${{ inputs.manager_hash }}
-        run: |
-          set -euo pipefail
-          bash scripts/resolve-sukisu-ci.sh \
-            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
-          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
-          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
-          printf 'SUKISU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
-
       - name: Fetch kernel source
         shell: bash
         run: |
@@ -106,12 +109,6 @@ jobs:
           git -C "$KERNEL_DIR" fetch --depth=1 origin "$KERNEL_REF"
           git -C "$KERNEL_DIR" checkout --quiet --detach FETCH_HEAD
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
-          chmod +x "$KERNEL_DIR/scripts/config" "$KERNEL_DIR/scripts/kconfig/merge_config.sh"
-          if [[ ! -f "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig" &&
-                -f "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" ]]; then
-            cp "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" \
-              "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig"
-          fi
 
           # Overlay the build tooling this repository owns on top of the
           # upstream source tree. Source files always come from the fork.
@@ -122,6 +119,10 @@ jobs:
 
           printf 'source=%s\nref=%s\ncommit=%s\n' "$KERNEL_REPO" "$KERNEL_REF" \
             "$(git -C "$KERNEL_DIR" rev-parse HEAD)"
+          if [[ -f "$KERNEL_DIR/drivers/kernelsu/Kconfig" ]]; then
+            printf 'BakaSU ready: %s\n' \
+              "$(git -C "$KERNEL_DIR/drivers/kernelsu" rev-parse --short HEAD)"
+          fi
 
       - name: Install build dependencies
         run: |
@@ -205,34 +206,22 @@ jobs:
           KP_TARGET_COMPILE: ${{ env.KP_TARGET_COMPILE }}
         run: bash scripts/prepare-kpatch-next.sh build-tools
 
-      - name: Apply SUSFS kernel patch
-        if: inputs.susfs
-        shell: bash
-        working-directory: kernel
-        run: bash scripts/prepare-susfs.sh
-
       - name: Prepare KSU manager
         shell: bash
         working-directory: kernel
         env:
           MANAGER: sukisu
-          SUSFS: ${{ inputs.susfs }}
-          SUKISU_KERNEL_REPO: https://github.com/SukiSU-Nova/SukiSU-Nova.git
-        run: |
-          if [[ "$SUSFS" == true ]]; then
-            # SukiSU-Nova main no longer carries the SUSFS kernel config.
-            # builtin-new is the branch that provides the SUSFS inline hooks;
-            # the manager APK still comes from the Manager CI main release.
-            SUKISU_REF=$(git ls-remote "$SUKISU_KERNEL_REPO" refs/heads/builtin-new | awk '{print $1}')
-            [[ -n "$SUKISU_REF" ]] || {
-              echo 'Could not resolve SukiSU-Nova builtin-new kernel source' >&2
-              exit 1
-            }
-            export SUKISU_REF
-            printf 'SUKISU_REF=%s\n' "$SUKISU_REF" >> "$GITHUB_ENV"
-            printf 'SUSFS enabled: using SukiSU-Nova builtin-new kernel source %s\n' "$SUKISU_REF"
-          fi
-          bash scripts/prepare-ksu.sh "$MANAGER"
+          SUKISU_REF: ${{ env.SUKISU_REF }}
+        run: bash scripts/prepare-ksu.sh "$MANAGER"
+
+      - name: Resolve manager signature
+        shell: bash
+        working-directory: kernel
+        env:
+          MANAGER_SIGN_SIZE: ${{ inputs.manager_sign_size }}
+          MANAGER_SIGN_HASH: ${{ inputs.manager_sign_hash }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/resolve-manager-signature.sh sukisu "" >> "$GITHUB_ENV"
 
       - name: Apply NoMount integration
         if: inputs.nomount
@@ -349,7 +338,6 @@ jobs:
           path: |
             ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
             ${{ runner.temp }}/kernel-out/features/checksums.txt
-            ${{ runner.temp }}/manager-apk/sukisu/**/*.apk
 
       - name: Publish AK3 release
         if: success()
@@ -360,8 +348,6 @@ jobs:
           body: |
             device: chopin
             manager: sukisu
-            manager_build: ${{ env.MANAGER_CI_BUILD_NUMBER }}
-            manager_commit: ${{ env.MANAGER_CI_COMMIT }}
             susfs: ${{ inputs.susfs }}
             integrations: ${{ inputs.integrations }}
             localversion: ${{ inputs.localversion }}

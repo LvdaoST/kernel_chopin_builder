@@ -1,25 +1,44 @@
-# Chopin SukiSU Nova 内核构建分支
+# Chopin SukiSU Nova 4.14 内核构建分支
 
 本分支只构建小米 Chopin（MT6891）的 SukiSU Nova 内核，不再提供管理器选择框。
 
-- 内核固定为 `LvdaoST/android_kernel_xiaomi_chopin-4.19` 的
-  `afdd1c16ad56462eea06bf944eeb8c63f77cb116`。
-- 默认解析 Codeberg `manager-ci` 滚动发布，它对应 `Manager CI` 的 `main` 构建。
-- 使用发布元数据和 APK 文件名中的 Android 构建号，不比较语义版本。
-- `manager_hash` 只能填写当前 `manager-ci` 对应的提交；Codeberg 的公开滚动发布
-  没有提供旧提交到历史 artifact 的完整映射，因此旧哈希会明确失败而不是猜测。
-- 工作流仅手动触发；不轮询上游 CI。
-- 保留 SukiSU Nova 原生 SELinux Hide，构建信息标记 `selinux_hide=native`。
+- 内核固定为 [`Hwhmi/kernel_xiaomi_mt6891chopin`](https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin)
+  的 `2e4661646a635ef03ad6786ac892c6aa3eff168e`，源码版本是 Linux 4.14.357。
+- 工作流默认使用 SukiSU Nova `builtin-new` 的固定提交
+  `5a3ec4145059ed2c4f22c70a16a28a616e104c33`，可通过 `sukisu_ref` 覆盖。
+- 仅通过 `workflow_dispatch` 手动触发，不轮询上游 CI。
 
 ## 工作流
 
-- `chopin-kernel.yml`：基础内核、配置和日志。
-- `build-kernel-features.yml`：Re:Kernel、KPatch-Next/KPM 和 AnyKernel3 完整构建。
+| 工作流 | 用途 |
+| --- | --- |
+| `.github/workflows/chopin-kernel.yml` | 构建基础 `Image.gz-dtb`、配置、构建信息和日志 |
+| `.github/workflows/build-kernel-features.yml` | 额外集成 Re:Kernel、KPatch-Next/KPM，并打包 AnyKernel3 |
 
-## 输入
+## 4.14 配置
 
-| 输入 | 默认 | 说明 |
-| --- | --- | --- |
-| `manager_hash` | 空 | 当前 Manager CI `main` 提交的 7–40 位哈希；空表示当前最新滚动构建 |
+| 功能 | 状态 |
+| --- | --- |
+| SukiSU Nova dynamic manager | 默认启用 |
+| 开启 SUSFS | 使用 `CONFIG_KSU_SUSFS=y` 和 `CONFIG_KSU_SUSFS_INLINE_HOOK=y` |
+| 关闭 SUSFS | 自动改用 `CONFIG_KSU_TAMPER_SYSCALL_TABLE=y` |
+| SukiSU 内置 KPM | 4.14 下强制关闭；需要 KPM 时走完整工作流中的 KPatch-Next |
+| NoMount | 按非 GKI built-in 方式集成，默认 `v2.3.1` |
+| NETFILTER | 补齐 nftables、ipset、ebtables、桥接 netfilter、IPv6 NAT 和常用 xtables 扩展 |
+| Droidspaces-OSS | 可选配置片段，默认关闭 |
+| Re:Kernel / KPatch-Next | 仅在完整构建工作流中启用，可生成并发布 AnyKernel3 |
 
-所有构建信息都写入 `build-info.txt`，包括管理器提交、构建号、CI 地址和内核提交。
+`sukisu_ref` 默认锁定在上述已验证版本的提交。更换驱动提交时，需要重新确认它是否仍兼容
+4.14 的 hook、配置符号和内核 API。
+
+SukiSU Nova 官方管理器 APK 默认与驱动证书匹配，因此通常不需要额外指定证书。确有需要时，
+可成对提供 `manager_sign_size` 和 `manager_sign_hash`。
+
+## 构建环境
+
+- Runner：`ubuntu-24.04`
+- Android Clang：r416183b
+- 交叉 GCC：预编译 GCC 4.9（arm64 / arm）
+- KPatch-Next 额外使用 arm64 bare-metal GCC 12.2
+
+4.14 适配只说明源码与构建脚本兼容，不代表对任何特定设备或已安装管理器的实机验证。

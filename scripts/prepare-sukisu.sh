@@ -6,9 +6,8 @@
 # ./KernelSU, so clone explicitly and reuse the layout the script documents.
 set -euo pipefail
 
-ref=${1:-${SUKISU_REF:-}}
+ref=${1:-${SUKISU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}}
 repo=${SUKISU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}
-[[ -n $ref ]] || { printf 'SukiSU: a CI-resolved commit hash is required\n' >&2; exit 2; }
 
 cd "$(dirname "$0")/.."
 [[ -d drivers ]] || { printf 'SukiSU: drivers/ not found, run at the kernel tree root\n' >&2; exit 1; }
@@ -22,11 +21,6 @@ fi
 git -C "$dir" fetch --depth=1 origin "$ref"
 git -C "$dir" checkout --quiet --detach FETCH_HEAD
 
-# The pinned kernel vendors a real drivers/kernelsu directory (classic
-# KernelSU). Replace it so the symlink actually points at SukiSU Nova.
-if [[ -e drivers/kernelsu && ! -L drivers/kernelsu ]]; then
-    rm -rf -- drivers/kernelsu
-fi
 if [[ -L drivers/kernelsu ]]; then
     rm -f drivers/kernelsu
 fi

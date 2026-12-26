@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0
-# Wire SukiSU Nova into the kernel tree.
+# Wire SukiSU-Nova into the kernel tree.
 #
 # Usage: prepare-ksu.sh sukisu
 set -euo pipefail
@@ -11,7 +11,8 @@ manager=${1:-}
 
 cd "$(dirname "$0")/.."
 
-bash scripts/prepare-sukisu.sh "${SUKISU_REF:-}"
+bash scripts/prepare-sukisu.sh \
+    "${SUKISU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}"
 
 [[ -f drivers/kernelsu/Kconfig ]] ||
     { printf 'KSU: drivers/kernelsu/Kconfig missing after %s setup\n' "$manager" >&2; exit 1; }
