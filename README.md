@@ -5,9 +5,9 @@
 - 内核固定为 [`Hwhmi/kernel_xiaomi_mt6891chopin`](https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin)
   的 `2e4661646a635ef03ad6786ac892c6aa3eff168e`，源码版本是 Linux 4.14.357。
 - 工作流仍可通过 `kernel_ref` 显式覆盖源码分支、标签或提交，默认使用上述固定提交。
-- 优先使用 4.14 源码树内置的 BakaSU 驱动及其 defconfig；`bakasu_ref` 只在源码树
-  没有内置 BakaSU 时作为回退来源。
-- 开启 SUSFS 时使用 `CONFIG_KSU_SUSFS=y`；关闭时使用 BakaSU manual hooks。
+- BakaSU 默认解析 `main` 上最新的可用 `Manager CI`，并使用同一次 CI 的提交构建驱动、
+  下载管理器 APK。
+- `manager_hash` 可指定 `main` 上的 7–40 位提交哈希；留空即选择最新可用 CI。
 - 仅通过 `workflow_dispatch` 手动触发，不轮询上游 CI。
 
 ## 工作流
@@ -17,34 +17,28 @@
 | `.github/workflows/chopin-kernel.yml` | 构建基础 `Image.gz-dtb`、配置、构建信息和日志 |
 | `.github/workflows/build-kernel-features.yml` | 额外集成 Re:Kernel、KPatch-Next/KPM，并打包 AnyKernel3 |
 
-## 构建方式
+## 管理器 CI 选择
 
-1. 浅克隆上面固定的 4.14 源码并初始化子模块。
-2. 将本仓库的 `scripts/`、`patches/` 和 `arch/arm64/configs/*.config` 覆盖到源码树。
-3. 复用源码中内置的 BakaSU；只有缺失内置驱动时才回退到上游 `bakasu_ref`。
-4. 按输入合并 SUSFS、NoMount、NETFILTER、Droidspaces 以及可选的 Re:Kernel 和
-   KPatch-Next 配置，然后统一编译。
+`scripts/resolve-manager-ci.sh` 检查 BakaSU `main` 已完成的 push 运行，要求
+`repack-manager (release, mobile)` 成功且 `Manager-release` artifact 未过期。上游整个
+工作流中的无关任务失败时，只要管理器任务和产物有效，仍可作为候选。
 
-`scripts/configure-bakasu.sh` 会显式选择 SUSFS 或 manual-hook 模式，并在编译前校验
-对应的 Kconfig 项。NoMount 按非 GKI built-in 方式集成，默认版本为 `v2.3.1`。
+工作流把 CI 返回的提交写入 `BAKASU_REF`。`scripts/prepare-bakasu.sh` 不再优先复用
+Hwhmi 4.14 源码内置的旧 BakaSU 子模块，而是拉取该 CI 提交并替换
+`drivers/kernelsu`，确保驱动与下载的 APK 来源一致。构建前还会应用
+`patches/bakasu-susfs-v2.4.0.patch` 中的旧内核兼容修改；补丁不能干净应用时会直接
+失败。
 
-## 输入
+请为构建仓库配置对 `Baka-SU/BakaSU` Actions artifact 有读取权限的
+`MANAGER_GITHUB_TOKEN` secret；未配置时无法下载私有 artifact。
 
-| 输入 | 默认值 | 说明 |
-| --- | --- | --- |
-| `susfs` | `true` | 开启 SUSFS；关闭时使用 BakaSU manual hooks |
-| `kernel_ref` | 固定 4.14.357 提交 | 可显式覆盖源码分支、标签或提交 |
-| `bakasu_ref` | 空 | 仅在源码不含内置 BakaSU 时使用的回退 ref |
-| `nomount` | `true` | 是否以 built-in 方式集成 NoMount |
-| `nomount_ref` | `v2.3.1` | NoMount 分支或标签 |
-| `netfilter` | `true` | 是否合并扩展 NETFILTER 配置 |
-| `droidspaces` | `false` | 是否合并 Droidspaces-OSS 配置 |
-| `integrations` | `rekernel+kpatch` | 仅完整构建：`rekernel`、`kpatch` 或两者 |
-| `strict_warnings` | `false` | 是否把编译警告当作错误 |
-| `localversion` | 空 | 完整构建使用的内核名称后缀 |
+## 4.14 功能
 
-完整构建使用的 Re:Kernel 默认版本为 `11.7`，KPatch-Next 默认跟随 `main`，最终镜像
-可打包为 AnyKernel3 并发布到 `latest-ak3`。
+- SUSFS 默认开启，使用 `CONFIG_KSU_SUSFS=y`；关闭时使用 BakaSU manual hooks。
+- Hwhmi 4.14 源码已包含 SUSFS v2.4，因此不应用 4.19 内核源码的 SUSFS 补丁。
+- NoMount 按非 GKI built-in 方式集成，默认 `v2.3.1`。
+- 可选扩展 NETFILTER、Droidspaces-OSS、Re:Kernel、KPatch-Next/KPM 和 AnyKernel3。
+- 构建信息记录实际内核提交、管理器 CI 构建号/提交/链接、驱动提交及 SUSFS 状态。
 
 ## 构建环境
 
@@ -53,4 +47,5 @@
 - 交叉 GCC：预编译 GCC 4.9（arm64 / arm）
 - KPatch-Next 额外使用 arm64 bare-metal GCC 12.2
 
-4.14 适配只说明构建脚本与源码兼容，不代表对任何特定设备或已安装管理器的实机验证。
+4.14 适配只说明构建脚本与内核源码的兼容范围，不代表对任何特定设备或已安装管理器的
+实机验证。

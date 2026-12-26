@@ -1,13 +1,18 @@
 name: Build Chopin kernel (BakaSU)
-run-name: Build chopin BakaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
+run-name: Build Chopin BakaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       susfs:
-        description: Enable SUSFS (disabled uses BakaSU manual hooks)
+        description: Enable SUSFS
         type: boolean
         default: true
+      manager_hash:
+        description: 'Optional main-CI commit hash (empty = latest usable main CI)'
+        type: string
+        required: false
+        default: ''
       droidspaces:
         description: Enable Droidspaces-OSS kernel support
         type: boolean
@@ -25,10 +30,6 @@ on:
         type: string
         required: false
         default: ''
-      bakasu_ref:
-        description: 'Optional BakaSU branch, tag, or SHA (defaults to main)'
-        type: string
-        required: false
       kernel_ref:
         description: 'Kernel source branch, tag, or commit (defaults to pinned 4.14.357)'
         type: string
@@ -43,6 +44,7 @@ env:
   KERNEL_REF: ${{ inputs.kernel_ref || '2e4661646a635ef03ad6786ac892c6aa3eff168e' }}
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
+  MANAGER: bakasu
 
 jobs:
   build:
@@ -53,6 +55,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Resolve latest BakaSU main CI
+        shell: bash
+        env:
+          MANAGER_HASH: ${{ inputs.manager_hash }}
+          GH_API_TOKEN: ${{ secrets.MANAGER_GITHUB_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/resolve-manager-ci.sh bakasu \
+            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
+          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
+          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
+          printf 'BAKASU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
 
       - name: Fetch kernel source
         shell: bash
@@ -134,7 +149,6 @@ jobs:
           DROIDSPACES: ${{ inputs.droidspaces }}
           NOMOUNT: ${{ inputs.nomount }}
           NETFILTER: ${{ inputs.netfilter }}
-          BAKASU_REF: ${{ inputs.bakasu_ref }}
         run: |
           bash scripts/build-chopin-family.sh "$DEVICE" "$MANAGER" "$RUNNER_TEMP/kernel-out" 2>&1 |
             tee "$RUNNER_TEMP/kernel-build.log"
@@ -161,6 +175,7 @@ jobs:
             ${{ runner.temp }}/kernel-out/build-info.txt
             ${{ runner.temp }}/kernel-out/checksums.txt
             ${{ runner.temp }}/kernel-build.log
+            ${{ runner.temp }}/manager-apk/bakasu/**/*.apk
 
       - name: Upload failed build log
         if: failure() && steps.compile.outcome == 'failure'

@@ -3,14 +3,14 @@
 # Build a device kernel once, with the requested feature fragments merged
 # before the single compile pass.
 #
-# Usage: build-with-features.sh chopin {stock|bakasu|sukisu|finasu} OUTPUT_DIR
+# Usage: build-with-features.sh chopin bakasu OUTPUT_DIR
 #
 # INTEGRATIONS: rekernel | kpatch | rekernel+kpatch | "" (none)
 # SUSFS: true | false
 set -euo pipefail
 
 if [[ $# != 3 ]]; then
-    printf 'Usage: %s chopin {stock|bakasu|sukisu|finasu} OUTPUT_DIR\n' "$0" >&2
+    printf 'Usage: %s chopin bakasu OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
 
@@ -32,7 +32,7 @@ case "$netfilter" in
     *) printf 'NETFILTER must be true or false\n' >&2; exit 2 ;;
 esac
 
-susfs=${SUSFS:-true}
+susfs=${SUSFS:-false}
 case "$susfs" in
     true|false) ;;
     *) printf 'SUSFS must be true or false\n' >&2; exit 2 ;;
@@ -52,10 +52,9 @@ case "$device" in
     *) printf 'Unsupported device: %s\n' "$device" >&2; exit 2 ;;
 esac
 case "$manager" in
-    stock|bakasu|sukisu|finasu) ;;
+    bakasu) ;;
     *) printf 'Unsupported KSU manager: %s\n' "$manager" >&2; exit 2 ;;
 esac
-[[ "$manager" == stock ]] && susfs=false
 
 cd "$(dirname "$0")/.."
 # Fail early if the source tree does not provide the Chopin defconfig.
@@ -78,11 +77,6 @@ mkdir -p "$output"
 kmake=(make O="$output" ARCH=arm64 CC=clang LD=ld.lld
        CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android-
        CROSS_COMPILE_ARM32=arm-linux-androideabi- CROSS_COMPILE_COMPAT=arm-linux-androideabi-)
-if [[ "$manager" == finasu ]]; then
-    # FinaSU's preinit runner needs $(objtree)/usr/include and must not be
-    # silently skipped.
-    kmake+=(KSU_REQUIRE_PREINIT=1)
-fi
 if [[ -n "${KSU_EXPECTED_SIZE:-}" ]]; then
     kmake+=("KSU_EXPECTED_SIZE=$KSU_EXPECTED_SIZE")
 fi
@@ -142,20 +136,6 @@ else
             [[ "$susfs" == true ]] && bakasu_mode=susfs
             bash scripts/configure-bakasu.sh "$output/.config" "$bakasu_mode" "${kmake[@]}"
             ;;
-        sukisu)
-            bash scripts/configure-sukisu.sh "$output/.config" "$susfs" "${kmake[@]}"
-            ;;
-        finasu)
-            bash scripts/configure-finasu.sh "$output/.config" "$susfs" "${kmake[@]}"
-            ;;
-    esac
-fi
-
-if [[ "$manager" == sukisu ]]; then
-    printf 'note: SukiSU built-in KPM requires Linux 5.10+; CONFIG_KPM stays off on 4.14\n'
-    case "$integration_list" in
-        *,kpatch,*) ;;
-        *) printf 'warning: sukisu without kpatch has no KPM backend on 4.14\n' >&2 ;;
     esac
 fi
 
@@ -229,9 +209,6 @@ if [[ "${WERROR:-true}" != true ]]; then
     export KCFLAGS="${KCFLAGS:-} -Wno-error"
     printf 'Werror relaxed via KCFLAGS=%s\n' "$KCFLAGS"
 fi
-if [[ "$manager" == finasu ]]; then
-    "${kmake[@]}" headers_install
-fi
 # Generate SELinux and init headers before compiling the rest of the tree.
 "${kmake[@]}" -j"$jobs" security/selinux/ init/
 "${kmake[@]}" -j"$jobs" Image.gz-dtb
@@ -239,9 +216,10 @@ test -s "$output/arch/arm64/boot/Image.gz-dtb"
 
 kernel_release=$(cat "$output/include/config/kernel.release" 2>/dev/null || echo unknown)
 {
-    printf 'device=%s\nmanager=%s\nsusfs=%s\nintegrations=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\nkernel_release=%s\nlocalversion=%s\n' \
-        "$device" "$manager" "$susfs" "$integrations" "$(git rev-parse HEAD)" "$root_commit" "$droidspaces" \
-        "$nomount" "$netfilter" "$kernel_release" "$localversion"
+    printf 'device=%s\nmanager=%s\nmanager_build=%s\nmanager_commit=%s\nmanager_ci_url=%s\nsusfs=%s\nintegrations=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\nkernel_release=%s\nlocalversion=%s\nselinux_hide=native\n' \
+        "$device" "$manager" "${MANAGER_CI_BUILD_NUMBER:-unknown}" "${MANAGER_CI_COMMIT:-unknown}" \
+        "${MANAGER_CI_URL:-unknown}" "$susfs" "$integrations" "$(git rev-parse HEAD)" \
+        "$root_commit" "$droidspaces" "$nomount" "$netfilter" "$kernel_release" "$localversion"
     grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|THREAD_INFO_IN_TASK|NOMOUNT|KEYS|LOCALVERSION)=' \
         "$output/.config" | sort
 } > "$output/build-info.txt"
