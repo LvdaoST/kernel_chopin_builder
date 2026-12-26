@@ -135,6 +135,7 @@ jobs=${BUILD_JOBS:-$(nproc)}
 "${kmake[@]}" headers_install
 # Generate SELinux and init headers before compiling the rest of the tree.
 "${kmake[@]}" -j"$jobs" security/selinux/ init/
+"${kmake[@]}" -j"$jobs" drivers/kernelsu/
 "${kmake[@]}" -j"$jobs" Image.gz-dtb
 test -s "$output/arch/arm64/boot/Image.gz-dtb"
 selinux_hide=$(cat .selinux-hide-status 2>/dev/null || echo unavailable)
