@@ -1,5 +1,5 @@
 name: Build Chopin kernel (SukiSU Nova)
-run-name: Build chopin SukiSU Nova kernel${{ inputs.susfs && ' + SUSFS' || '' }}
+run-name: Build Chopin SukiSU Nova kernel${{ inputs.susfs && ' + SUSFS' || '' }}
 
 on:
   workflow_dispatch:
@@ -8,18 +8,8 @@ on:
         description: Enable SUSFS
         type: boolean
         default: true
-      sukisu_ref:
-        description: 'SukiSU-Nova ref (defaults to the pinned builtin-new commit)'
-        type: string
-        required: false
-        default: ''
-      manager_sign_size:
-        description: 'Manager certificate size override, e.g. 0x2cc (empty = auto)'
-        type: string
-        required: false
-        default: ''
-      manager_sign_hash:
-        description: 'Manager certificate SHA-256 override (empty = auto)'
+      manager_hash:
+        description: 'Optional current main-CI commit hash (empty = latest Manager CI main)'
         type: string
         required: false
         default: ''
@@ -54,7 +44,7 @@ env:
   KERNEL_REF: ${{ inputs.kernel_ref || '2e4661646a635ef03ad6786ac892c6aa3eff168e' }}
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
-  SUKISU_REF: ${{ inputs.sukisu_ref || '5a3ec4145059ed2c4f22c70a16a28a616e104c33' }}
+  MANAGER: sukisu
 
 jobs:
   build:
@@ -65,6 +55,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Resolve latest SukiSU Nova Manager CI main
+        shell: bash
+        env:
+          MANAGER_HASH: ${{ inputs.manager_hash }}
+        run: |
+          set -euo pipefail
+          bash scripts/resolve-sukisu-ci.sh \
+            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
+          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
+          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
+          printf 'SUKISU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
 
       - name: Fetch kernel source
         shell: bash
@@ -133,17 +135,23 @@ jobs:
         working-directory: kernel
         env:
           MANAGER: sukisu
-          SUKISU_REF: ${{ env.SUKISU_REF }}
-        run: bash scripts/prepare-ksu.sh "$MANAGER"
-
-      - name: Resolve manager signature
-        shell: bash
-        working-directory: kernel
-        env:
-          MANAGER_SIGN_SIZE: ${{ inputs.manager_sign_size }}
-          MANAGER_SIGN_HASH: ${{ inputs.manager_sign_hash }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/resolve-manager-signature.sh sukisu "" >> "$GITHUB_ENV"
+          SUSFS: ${{ inputs.susfs }}
+          SUKISU_KERNEL_REPO: https://github.com/SukiSU-Nova/SukiSU-Nova.git
+        run: |
+          if [[ "$SUSFS" == true ]]; then
+            # SukiSU-Nova main no longer carries the SUSFS kernel config.
+            # builtin-new is the branch that provides the SUSFS inline hooks;
+            # the manager APK still comes from the Manager CI main release.
+            SUKISU_REF=$(git ls-remote "$SUKISU_KERNEL_REPO" refs/heads/builtin-new | awk '{print $1}')
+            [[ -n "$SUKISU_REF" ]] || {
+              echo 'Could not resolve SukiSU-Nova builtin-new kernel source' >&2
+              exit 1
+            }
+            export SUKISU_REF
+            printf 'SUKISU_REF=%s\n' "$SUKISU_REF" >> "$GITHUB_ENV"
+            printf 'SUSFS enabled: using SukiSU-Nova builtin-new kernel source %s\n' "$SUKISU_REF"
+          fi
+          bash scripts/prepare-ksu.sh "$MANAGER"
 
       - name: Build kernel and device tree
         id: compile
@@ -182,6 +190,7 @@ jobs:
             ${{ runner.temp }}/kernel-out/build-info.txt
             ${{ runner.temp }}/kernel-out/checksums.txt
             ${{ runner.temp }}/kernel-build.log
+            ${{ runner.temp }}/manager-apk/sukisu/**/*.apk
 
       - name: Upload failed build log
         if: failure() && steps.compile.outcome == 'failure'
