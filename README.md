@@ -2,8 +2,8 @@
 
 本分支只构建小米 Chopin（MT6891）的 FinaSU 内核，不再提供管理器选择框。
 
-- 内核固定为 `LvdaoST/mt6891-4.19-kernel-build` 的
-  `995a9ef0d5c402d868e232963fed2c3037583a80`。
+- 内核固定为 `LvdaoST/android_kernel_xiaomi_chopin-4.19` 的
+  `afdd1c16ad56462eea06bf944eeb8c63f77cb116`。
 - `manager_hash` 留空时解析 FinaSU `master` 上最近一次成功的 `Build Manager`。
 - 指定哈希时必须对应 `master` 上一次成功 CI；APK 和证书从同一次 CI 获取。
 - 新旧判断使用 APK 文件名中的 Android 构建号，不比较语义版本。
