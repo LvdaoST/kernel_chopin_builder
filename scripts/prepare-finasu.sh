@@ -9,6 +9,7 @@ legacy_patch=${FINASU_LEGACY_SELINUX_PATCH:-patches/finasu-4.14-legacy-selinux.p
 hide_patch=${FINASU_BAKASU_HIDE_PATCH:-patches/finasu-bakasu-selinux-hide-4.14.patch}
 hide_allowlist=${FINASU_BAKASU_HIDE_ALLOWLIST:-patches/finasu-bakasu-selinux-hide-4.14.allowlist}
 patch_memory_patch=${FINASU_4_19_PATCH_MEMORY:-patches/finasu-4.19-patch-memory.patch}
+susfs_compat_patch=${FINASU_SUSFS_COMPAT_PATCH:-patches/finasu-4.19-susfs-compat.patch}
 initial_hide_commit=4a9b5d6a775c29c727e282f2fea658879f93d964
 [[ -n $ref ]] || { printf 'FinaSU: a CI-resolved commit hash is required\n' >&2; exit 2; }
 
@@ -66,6 +67,7 @@ patch_file=$(resolve_repo_file "$legacy_patch")
 hide_file=$(resolve_repo_file "$hide_patch")
 hide_allowlist_file=$(resolve_repo_file "$hide_allowlist")
 patch_memory_file=$(resolve_repo_file "$patch_memory_patch")
+susfs_compat_file=$(resolve_repo_file "$susfs_compat_patch")
 state_file="$repo_root/.finasu-prepare-state"
 state_key=$(
     {
@@ -74,6 +76,7 @@ state_key=$(
         file_hash "$patch_memory_file"
         file_hash "$hide_file"
         file_hash "$hide_allowlist_file"
+        file_hash "$susfs_compat_file"
     } | sha256sum | awk '{print $1}'
 )
 
@@ -152,6 +155,18 @@ if ! grep -q 'struct selinux_policy' security/selinux/include/security.h 2>/dev/
         fi
         printf 'FinaSU: BakaSU SELinux Hide port is not enabled for %s; continuing without it\n' \
             "$resolved_commit"
+    fi
+
+    if [[ -f "$susfs_compat_file" ]]; then
+        if git -C "$dir" apply --reverse --check "$susfs_compat_file" 2>/dev/null; then
+            printf 'FinaSU: 4.19 SUSFS compatibility patch is already applied\n'
+        elif git -C "$dir" apply --check "$susfs_compat_file" 2>/dev/null; then
+            git -C "$dir" apply "$susfs_compat_file"
+            printf 'FinaSU: applied 4.19 SUSFS compatibility patch\n'
+        else
+            printf 'FinaSU: 4.19 SUSFS compatibility patch does not apply to %s\n' "$ref" >&2
+            exit 1
+        fi
     fi
 fi
 printf '%s\n' "$selinux_hide_status" > "$repo_root/.selinux-hide-status"
