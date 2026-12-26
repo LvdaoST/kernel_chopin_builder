@@ -1,13 +1,58 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0
-# Extract KSU_EXPECTED_SIZE/HASH from the FinaSU CI APK resolved for this build.
+# Resolve KSU_EXPECTED_SIZE/HASH for the selected manager.
+#
+# Usage: resolve-manager-signature.sh {sukisu|finasu} <ref>
+# Prints shell assignments for $GITHUB_ENV.
 set -euo pipefail
 
-apk=${1:-}
-[[ -f $apk ]] ||
-    { printf 'usage: resolve-manager-signature.sh /path/to/finasu.apk\n' >&2; exit 2; }
+manager=${1:-}
+[[ -n "$manager" ]] ||
+    { printf 'usage: resolve-manager-signature.sh sukisu|finasu REF\n' >&2; exit 2; }
+ref=${2:-}
 
-python3 - "$apk" <<'PY'
+if [[ -n "${MANAGER_SIGN_SIZE:-}" || -n "${MANAGER_SIGN_HASH:-}" ]]; then
+    [[ -n "${MANAGER_SIGN_SIZE:-}" && -n "${MANAGER_SIGN_HASH:-}" ]] ||
+        { printf 'manager_sign_size and manager_sign_hash must be set together\n' >&2; exit 2; }
+    printf 'KSU_EXPECTED_SIZE=%s\n' "$MANAGER_SIGN_SIZE"
+    printf 'KSU_EXPECTED_HASH=%s\n' "$MANAGER_SIGN_HASH"
+    exit 0
+fi
+
+# SukiSU-Nova's driver defaults already match its official manager APK, so
+# only FinaSU needs the release certificate extracted below.
+[[ "$manager" == finasu ]] || exit 0
+[[ -n "$ref" ]] || { printf 'FinaSU ref is required to resolve its manager signature\n' >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+auth=()
+[[ -n "${GH_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GH_TOKEN")
+curl --fail --silent --show-error --location "${auth[@]}" \
+    -H 'User-Agent: kernel-chopin-builder' \
+    -o "$tmp/release.json" \
+    "https://api.github.com/repos/LyraVoid/FinaSU/releases/tags/$ref" ||
+    { printf 'No FinaSU release found for %s; set manager_sign_size/hash explicitly\n' "$ref" >&2; exit 1; }
+
+asset_url=$(python3 - "$tmp/release.json" <<'PY'
+import json
+import sys
+
+release = json.load(open(sys.argv[1]))
+for asset in release.get("assets", []):
+    name = asset.get("name", "")
+    if name.endswith("-release.apk"):
+        print(asset["browser_download_url"])
+        break
+PY
+)
+[[ -n "$asset_url" ]] ||
+    { printf 'FinaSU release %s has no manager APK asset\n' "$ref" >&2; exit 1; }
+
+curl --fail --silent --show-error --location -o "$tmp/manager.apk" "$asset_url"
+
+python3 - "$tmp/manager.apk" <<'PY'
 import hashlib
 import struct
 import sys

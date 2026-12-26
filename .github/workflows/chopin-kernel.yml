@@ -1,15 +1,25 @@
 name: Build Chopin kernel (FinaSU)
-run-name: Build Chopin FinaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
+run-name: Build chopin FinaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       susfs:
-        description: Enable SUSFS
+        description: Enable SUSFS (required for FinaSU on 4.14)
         type: boolean
-        default: false
-      manager_hash:
-        description: 'Optional master-CI commit hash (empty = latest usable master CI)'
+        default: true
+      finasu_ref:
+        description: 'FinaSU ref (defaults to v2.0.6)'
+        type: string
+        required: false
+        default: ''
+      manager_sign_size:
+        description: 'Manager certificate size override, e.g. 0x2cc (empty = auto)'
+        type: string
+        required: false
+        default: ''
+      manager_sign_hash:
+        description: 'Manager certificate SHA-256 override (empty = auto)'
         type: string
         required: false
         default: ''
@@ -30,16 +40,21 @@ on:
         type: string
         required: false
         default: ''
+      kernel_ref:
+        description: 'Kernel source branch, tag, or commit (defaults to pinned 4.14.357)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 env:
-  KERNEL_REPO: https://github.com/LvdaoST/android_kernel_xiaomi_chopin-4.19
-  KERNEL_REF: afdd1c16ad56462eea06bf944eeb8c63f77cb116
+  KERNEL_REPO: https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin
+  KERNEL_REF: ${{ inputs.kernel_ref || '2e4661646a635ef03ad6786ac892c6aa3eff168e' }}
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
-  MANAGER: finasu
+  FINASU_REF: ${{ inputs.finasu_ref || 'v2.0.6' }}
 
 jobs:
   build:
@@ -51,19 +66,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve latest FinaSU master CI
-        shell: bash
-        env:
-          MANAGER_HASH: ${{ inputs.manager_hash }}
-          GH_API_TOKEN: ${{ secrets.MANAGER_GITHUB_TOKEN || github.token }}
-        run: |
-          set -euo pipefail
-          bash scripts/resolve-finasu-ci.sh \
-            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
-          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
-          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
-          printf 'FINASU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
-
       - name: Fetch kernel source
         shell: bash
         run: |
@@ -74,12 +76,6 @@ jobs:
           git -C "$KERNEL_DIR" fetch --depth=1 origin "$KERNEL_REF"
           git -C "$KERNEL_DIR" checkout --quiet --detach FETCH_HEAD
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
-          chmod +x "$KERNEL_DIR/scripts/config" "$KERNEL_DIR/scripts/kconfig/merge_config.sh"
-          if [[ ! -f "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig" &&
-                -f "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" ]]; then
-            cp "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" \
-              "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig"
-          fi
 
           cp -a scripts/*.sh "$KERNEL_DIR/scripts/"
           mkdir -p "$KERNEL_DIR/patches" "$KERNEL_DIR/arch/arm64/configs"
@@ -124,12 +120,6 @@ jobs:
             "$toolchains/gcc-arm32/bin" >> "$GITHUB_PATH"
           printf 'LD_LIBRARY_PATH=%s\n' "$toolchains/clang/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
-      - name: Apply SUSFS kernel patch
-        if: inputs.susfs
-        shell: bash
-        working-directory: kernel
-        run: bash scripts/prepare-susfs.sh
-
       - name: Apply NoMount integration
         if: inputs.nomount
         shell: bash
@@ -143,12 +133,19 @@ jobs:
         working-directory: kernel
         env:
           MANAGER: finasu
+          FINASU_REF: ${{ env.FINASU_REF }}
         run: bash scripts/prepare-ksu.sh "$MANAGER"
 
       - name: Resolve manager signature
         shell: bash
         working-directory: kernel
-        run: bash scripts/resolve-manager-signature.sh "$MANAGER_CI_APK" >> "$GITHUB_ENV"
+        env:
+          MANAGER: finasu
+          FINASU_REF: ${{ env.FINASU_REF }}
+          MANAGER_SIGN_SIZE: ${{ inputs.manager_sign_size }}
+          MANAGER_SIGN_HASH: ${{ inputs.manager_sign_hash }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/resolve-manager-signature.sh "$MANAGER" "$FINASU_REF" >> "$GITHUB_ENV"
 
       - name: Build kernel and device tree
         id: compile
@@ -187,7 +184,6 @@ jobs:
             ${{ runner.temp }}/kernel-out/build-info.txt
             ${{ runner.temp }}/kernel-out/checksums.txt
             ${{ runner.temp }}/kernel-build.log
-            ${{ runner.temp }}/manager-apk/finasu/**/*.apk
 
       - name: Upload failed build log
         if: failure() && steps.compile.outcome == 'failure'
