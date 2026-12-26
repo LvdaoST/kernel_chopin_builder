@@ -118,10 +118,6 @@ jobs:
 
           printf 'source=%s\nref=%s\ncommit=%s\n' "$KERNEL_REPO" "$KERNEL_REF" \
             "$(git -C "$KERNEL_DIR" rev-parse HEAD)"
-          if [[ -f "$KERNEL_DIR/drivers/kernelsu/Kconfig" ]]; then
-            printf 'BakaSU ready: %s\n' \
-              "$(git -C "$KERNEL_DIR/drivers/kernelsu" rev-parse --short HEAD)"
-          fi
 
       - name: Install build dependencies
         run: |
@@ -204,6 +200,12 @@ jobs:
           KP_REF: ${{ env.KP_REF }}
           KP_TARGET_COMPILE: ${{ env.KP_TARGET_COMPILE }}
         run: bash scripts/prepare-kpatch-next.sh build-tools
+
+      - name: Apply SUSFS kernel patch
+        if: inputs.susfs
+        shell: bash
+        working-directory: kernel
+        run: bash scripts/prepare-susfs.sh
 
       - name: Prepare KSU manager
         shell: bash
