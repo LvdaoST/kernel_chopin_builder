@@ -564,9 +564,9 @@ index e3f3a02..657b145 100644
  }
  
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
-+static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode, struct fsnotify_mark *inode_mark,
-+                            struct fsnotify_mark *vfsmount_mark, u32 mask, const void *data, int data_type,
-+                            const unsigned char *file_name, u32 cookie, struct fsnotify_iter_info *iter_info)
++static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode, u32 mask,
++                            const void *data, int data_type, const unsigned char *file_name,
++                            u32 cookie, struct fsnotify_iter_info *iter_info)
 +{
 +    if (!file_name)
 +        return 0;
@@ -607,7 +607,7 @@ index e3f3a02..657b145 100644
      m->mask = mask;
  
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
-+    if (fsnotify_add_mark(m, inode, NULL, 0)) {
++    if (fsnotify_add_inode_mark(m, inode, 0)) {
 +#else
      if (fsnotify_add_inode_mark(m, inode, 0)) {
 +#endif
@@ -646,7 +646,16 @@ index ae8b84d..d67ea4f 100644
  
  // https://cs.android.com/android/_/android/kernel/common/+/5346453405bf12d7ed6003f45dd47b71744fe1be
  // Some 15-6.6 kernel have this backport while others don't have, e.g. Pixel 10
-@@ -118,7 +126,7 @@ static void disable_seccomp(void)
+@@ -101,6 +109,8 @@ static void disable_seccomp(void)
+ 
+     current->seccomp.mode = 0;
+     current->seccomp.filter = NULL;
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
+     atomic_set(&current->seccomp.filter_count, 0);
++#endif
+     spin_unlock_irq(&current->sighand->siglock);
+ 
+@@ -118,7 +128,7 @@ static void disable_seccomp(void)
      fake->sighand = NULL;
  #endif
  

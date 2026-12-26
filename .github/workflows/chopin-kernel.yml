@@ -1,5 +1,5 @@
 name: Build Chopin kernel (FinaSU)
-run-name: Build chopin FinaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
+run-name: Build Chopin FinaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
 
 on:
   workflow_dispatch:
@@ -8,18 +8,8 @@ on:
         description: Enable SUSFS (required for FinaSU on 4.14)
         type: boolean
         default: true
-      finasu_ref:
-        description: 'FinaSU ref (defaults to v2.0.6)'
-        type: string
-        required: false
-        default: ''
-      manager_sign_size:
-        description: 'Manager certificate size override, e.g. 0x2cc (empty = auto)'
-        type: string
-        required: false
-        default: ''
-      manager_sign_hash:
-        description: 'Manager certificate SHA-256 override (empty = auto)'
+      manager_hash:
+        description: 'Optional master-CI commit hash (empty = latest usable master CI)'
         type: string
         required: false
         default: ''
@@ -54,7 +44,7 @@ env:
   KERNEL_REF: ${{ inputs.kernel_ref || '2e4661646a635ef03ad6786ac892c6aa3eff168e' }}
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
-  FINASU_REF: ${{ inputs.finasu_ref || 'v2.0.6' }}
+  MANAGER: finasu
 
 jobs:
   build:
@@ -65,6 +55,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Resolve latest FinaSU master CI
+        shell: bash
+        env:
+          MANAGER_HASH: ${{ inputs.manager_hash }}
+          GH_API_TOKEN: ${{ secrets.MANAGER_GITHUB_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/resolve-finasu-ci.sh \
+            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
+          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
+          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
+          printf 'FINASU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
 
       - name: Fetch kernel source
         shell: bash
@@ -133,19 +136,12 @@ jobs:
         working-directory: kernel
         env:
           MANAGER: finasu
-          FINASU_REF: ${{ env.FINASU_REF }}
         run: bash scripts/prepare-ksu.sh "$MANAGER"
 
       - name: Resolve manager signature
         shell: bash
         working-directory: kernel
-        env:
-          MANAGER: finasu
-          FINASU_REF: ${{ env.FINASU_REF }}
-          MANAGER_SIGN_SIZE: ${{ inputs.manager_sign_size }}
-          MANAGER_SIGN_HASH: ${{ inputs.manager_sign_hash }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/resolve-manager-signature.sh "$MANAGER" "$FINASU_REF" >> "$GITHUB_ENV"
+        run: bash scripts/resolve-manager-signature.sh "$MANAGER_CI_APK" >> "$GITHUB_ENV"
 
       - name: Build kernel and device tree
         id: compile
@@ -184,6 +180,7 @@ jobs:
             ${{ runner.temp }}/kernel-out/build-info.txt
             ${{ runner.temp }}/kernel-out/checksums.txt
             ${{ runner.temp }}/kernel-build.log
+            ${{ runner.temp }}/manager-apk/finasu/**/*.apk
 
       - name: Upload failed build log
         if: failure() && steps.compile.outcome == 'failure'

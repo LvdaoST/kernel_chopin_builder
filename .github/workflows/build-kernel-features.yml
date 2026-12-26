@@ -1,5 +1,5 @@
-name: Chopin FinaSU kernel build
-run-name: Chopin FinaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }} / ${{ inputs.integrations }}
+name: Chopin FinaSU 内核构建 / Chopin FinaSU kernel build
+run-name: Chopin FinaSU 内核构建（${{ inputs.susfs && ' + SUSFS' || '' }} / ${{ inputs.integrations }}）
 
 on:
   workflow_dispatch:
@@ -8,18 +8,8 @@ on:
         description: '启用 SUSFS / Enable SUSFS（4.14 上的 FinaSU 必须开启）'
         type: boolean
         default: true
-      finasu_ref:
-        description: 'FinaSU 分支/标签（留空默认 v2.0.6）'
-        type: string
-        required: false
-        default: ''
-      manager_sign_size:
-        description: '管理器证书大小覆盖，如 0x2cc（留空自动解析）'
-        type: string
-        required: false
-        default: ''
-      manager_sign_hash:
-        description: '管理器证书 SHA-256 覆盖（留空自动解析）'
+      manager_hash:
+        description: '可选 FinaSU master CI 提交哈希（留空默认最新可用 master CI）'
         type: string
         required: false
         default: ''
@@ -87,7 +77,7 @@ env:
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
   REKERNEL_REF: ${{ inputs.rekernel_ref || '11.7' }}
   KP_REF: ${{ inputs.kpatch_ref || 'main' }}
-  FINASU_REF: ${{ inputs.finasu_ref || 'v2.0.6' }}
+  MANAGER: finasu
 
 jobs:
   build:
@@ -98,6 +88,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Resolve latest FinaSU master CI
+        shell: bash
+        env:
+          MANAGER_HASH: ${{ inputs.manager_hash }}
+          GH_API_TOKEN: ${{ secrets.MANAGER_GITHUB_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/resolve-finasu-ci.sh \
+            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
+          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
+          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
+          printf 'FINASU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
 
       - name: Fetch kernel source
         shell: bash
@@ -211,19 +214,12 @@ jobs:
         working-directory: kernel
         env:
           MANAGER: finasu
-          FINASU_REF: ${{ env.FINASU_REF }}
         run: bash scripts/prepare-ksu.sh "$MANAGER"
 
       - name: Resolve manager signature
         shell: bash
         working-directory: kernel
-        env:
-          MANAGER: finasu
-          FINASU_REF: ${{ env.FINASU_REF }}
-          MANAGER_SIGN_SIZE: ${{ inputs.manager_sign_size }}
-          MANAGER_SIGN_HASH: ${{ inputs.manager_sign_hash }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/resolve-manager-signature.sh "$MANAGER" "$FINASU_REF" >> "$GITHUB_ENV"
+        run: bash scripts/resolve-manager-signature.sh "$MANAGER_CI_APK" >> "$GITHUB_ENV"
 
       - name: Apply NoMount integration
         if: inputs.nomount
@@ -340,6 +336,7 @@ jobs:
           path: |
             ${{ runner.temp }}/kernel-out/features/chopin-AnyKernel3-${{ inputs.integrations }}.zip
             ${{ runner.temp }}/kernel-out/features/checksums.txt
+            ${{ runner.temp }}/manager-apk/finasu/**/*.apk
 
       - name: Publish AK3 release
         if: success()
@@ -350,6 +347,8 @@ jobs:
           body: |
             device: chopin
             manager: finasu
+            manager_build: ${{ env.MANAGER_CI_BUILD_NUMBER }}
+            manager_commit: ${{ env.MANAGER_CI_COMMIT }}
             susfs: ${{ inputs.susfs }}
             integrations: ${{ inputs.integrations }}
             localversion: ${{ inputs.localversion }}

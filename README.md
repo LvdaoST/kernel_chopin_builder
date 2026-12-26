@@ -5,7 +5,9 @@
 - 内核固定为 [`Hwhmi/kernel_xiaomi_mt6891chopin`](https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin)
   的 `2e4661646a635ef03ad6786ac892c6aa3eff168e`，源码版本是 Linux 4.14.357。
 - 工作流仍可通过 `kernel_ref` 显式覆盖源码分支、标签或提交，默认使用上述固定提交。
-- FinaSU 默认固定为 `v2.0.6`，与随仓库提供的 4.14 legacy SELinux 兼容补丁配套。
+- FinaSU 默认解析 `master` 上最新的可用 `Build Manager` CI，并让内核驱动、APK 和
+  证书全部取自同一次 CI 的提交与产物。
+- `manager_hash` 可指定 `master` 上的 7–40 位提交哈希；留空即选择最新可用 CI。
 - 4.14 上必须启用 SUSFS，内核使用 SUSFS Inline hooks；工作流默认已启用。
 - 仅通过 `workflow_dispatch` 手动触发，不轮询上游 CI。
 
@@ -16,32 +18,41 @@
 | `.github/workflows/chopin-kernel.yml` | 构建基础 `Image.gz-dtb`、配置、构建信息和日志 |
 | `.github/workflows/build-kernel-features.yml` | 额外集成 Re:Kernel、KPatch-Next/KPM，并打包 AnyKernel3 |
 
-## 内核与补丁
+## 管理器 CI 选择
 
-运行时会浅克隆上述 4.14 源码，再把本仓库的构建脚本、配置片段和补丁覆盖到源码树。
-4.14 树使用旧版 SELinux policy API，因此 `scripts/prepare-finasu.sh` 会检测内核并为
-FinaSU `v2.0.6` 应用：
+`scripts/resolve-finasu-ci.sh` 会分页检查 FinaSU `master` 已完成的 push 运行。候选必须
+同时满足：
+
+- `build-manager` 和 `repack-manager` 均成功；
+- 存在未过期的 `manager` artifact；
+- artifact 中有 `*-release.apk`。
+
+上游运行的其它无关任务即使失败，只要上述任务和产物有效，仍会被选中。工作流保存
+CI 构建号、提交、运行链接和 APK 校验值到构建信息中。`scripts/resolve-manager-signature.sh`
+直接从选中的 APK 提取 `KSU_EXPECTED_SIZE/HASH`，不依赖可能被删除的 GitHub Release。
+
+请为构建仓库配置对 `LyraVoid/FinaSU` 的 Actions 产物有读取权限的
+`MANAGER_GITHUB_TOKEN` secret；未配置时无法下载私有 artifact。
+
+## 4.14 兼容补丁
+
+当前 FinaSU 上游面向较新的内核。`scripts/prepare-finasu.sh` 会按需为 4.14 应用：
 
 ```text
-patches/finasu-v2.0.6-4.14-legacy-selinux.patch
+patches/finasu-4.14-legacy-selinux.patch
+patches/finasu-pre-5.10-patch-memory.patch
+patches/finasu-pre-5.10-susfs-compat.patch
+patches/finasu-pre-5.6-path-hide.patch
 ```
 
-该补丁覆盖 pre-4.17 syscall ABI、旧 fsnotify、页表/缓存刷新、seccomp、task work、
-nofault 用户拷贝和预初始化 runner UAPI 等兼容点，并把 FinaSU 后端切换到
-SUSFS Inline hooks。
+这些补丁处理旧 SELinux policy API、pre-4.17 syscall ABI、旧 fsnotify、页表与内存
+刷新、nofault 用户拷贝、旧 SUSFS 调用点等差异；`path_hide` 在缺少 `openat2` 的旧
+内核上通过 FinaSU 自带 stub 报告为不支持。可选的 BakaSU SELinux Hide 移植只对
+`patches/finasu-bakasu-selinux-hide-4.14.allowlist` 中的提交尝试启用。
 
-当前适配的限制：
-
-| 功能 | 状态 |
-| --- | --- |
-| SELinux Hide | 4.14 兼容补丁不启用该功能 |
-| Preinit | 驱动可编译，但目标 4.14 `fs/exec.c` 没有调用点 |
-| Netisolate | pre-4.17 syscall ABI 下不可用 |
-| FinaSU + 关闭 SUSFS | 不支持，配置阶段会直接失败 |
-| Tracepoint hook | 4.14 上关闭，改用 SUSFS Inline hook |
-
-`finasu_ref` 可以覆盖 FinaSU 版本，但兼容补丁只对应 `v2.0.6`；升级管理器时需要同步
-更新补丁，否则准备阶段会失败。
+SUSFS v2.4 已包含在 Hwhmi 4.14 源码中，因此回切后不再应用 4.19 内核源码的 SUSFS
+补丁。若 FinaSU 上游 API 发生变化，兼容补丁需要同步更新；准备脚本会在补丁不适用或
+配置不满足时直接失败，不会退回到不匹配的旧管理器版本。
 
 ## 其余功能
 
@@ -50,8 +61,8 @@ SUSFS Inline hooks。
   xtables 扩展配置。
 - **Droidspaces-OSS**：可选配置片段，默认关闭。
 - **Re:Kernel / KPatch-Next**：仅在完整构建工作流中启用，可生成并发布 AnyKernel3。
-- **管理器证书**：默认从 FinaSU `v2.0.6` Release APK 解析，也可成对提供
-  `manager_sign_size` 和 `manager_sign_hash`。
+- **构建信息**：记录实际内核提交、FinaSU CI 构建号/提交/链接、SUSFS 状态以及
+  `selinux_hide` 状态。
 
 ## 构建环境
 
@@ -60,4 +71,5 @@ SUSFS Inline hooks。
 - 交叉 GCC：预编译 GCC 4.9（arm64 / arm）
 - KPatch-Next 额外使用 arm64 bare-metal GCC 12.2
 
-4.14 适配只说明构建脚本与源码兼容，不代表对任何特定设备或已安装管理器的实机验证。
+4.14 适配只说明构建脚本与内核源码的兼容范围，不代表对任何特定设备或已安装管理器的
+实机验证。
