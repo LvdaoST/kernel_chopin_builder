@@ -1,18 +1,13 @@
 name: Build Chopin kernel (BakaSU)
-run-name: Build Chopin BakaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
+run-name: Build chopin BakaSU kernel${{ inputs.susfs && ' + SUSFS' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       susfs:
-        description: Enable SUSFS
+        description: Enable SUSFS (disabled uses BakaSU manual hooks)
         type: boolean
-        default: false
-      manager_hash:
-        description: 'Optional main-CI commit hash (empty = latest usable main CI)'
-        type: string
-        required: false
-        default: ''
+        default: true
       droidspaces:
         description: Enable Droidspaces-OSS kernel support
         type: boolean
@@ -30,16 +25,24 @@ on:
         type: string
         required: false
         default: ''
+      bakasu_ref:
+        description: 'Optional BakaSU branch, tag, or SHA (defaults to main)'
+        type: string
+        required: false
+      kernel_ref:
+        description: 'Kernel source branch, tag, or commit (defaults to pinned 4.14.357)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 env:
-  KERNEL_REPO: https://github.com/LvdaoST/android_kernel_xiaomi_chopin-4.19
-  KERNEL_REF: afdd1c16ad56462eea06bf944eeb8c63f77cb116
+  KERNEL_REPO: https://github.com/Hwhmi/kernel_xiaomi_mt6891chopin
+  KERNEL_REF: ${{ inputs.kernel_ref || '2e4661646a635ef03ad6786ac892c6aa3eff168e' }}
   KERNEL_DIR: ${{ github.workspace }}/kernel
   NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
-  MANAGER: bakasu
 
 jobs:
   build:
@@ -51,19 +54,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve latest BakaSU main CI
-        shell: bash
-        env:
-          MANAGER_HASH: ${{ inputs.manager_hash }}
-          GH_API_TOKEN: ${{ secrets.MANAGER_GITHUB_TOKEN || github.token }}
-        run: |
-          set -euo pipefail
-          bash scripts/resolve-manager-ci.sh bakasu \
-            "$RUNNER_TEMP/manager-ci.env" "$RUNNER_TEMP/manager-apk"
-          cat "$RUNNER_TEMP/manager-ci.env" >> "$GITHUB_ENV"
-          commit=$(sed -n 's/^MANAGER_CI_COMMIT=//p' "$RUNNER_TEMP/manager-ci.env")
-          printf 'BAKASU_REF=%s\n' "$commit" >> "$GITHUB_ENV"
-
       - name: Fetch kernel source
         shell: bash
         run: |
@@ -74,12 +64,6 @@ jobs:
           git -C "$KERNEL_DIR" fetch --depth=1 origin "$KERNEL_REF"
           git -C "$KERNEL_DIR" checkout --quiet --detach FETCH_HEAD
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
-          chmod +x "$KERNEL_DIR/scripts/config" "$KERNEL_DIR/scripts/kconfig/merge_config.sh"
-          if [[ ! -f "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig" &&
-                -f "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" ]]; then
-            cp "$KERNEL_DIR/arch/arm64/configs/chopin_miui_defconfig" \
-              "$KERNEL_DIR/arch/arm64/configs/chopin_defconfig"
-          fi
 
           cp -a scripts/*.sh "$KERNEL_DIR/scripts/"
           mkdir -p "$KERNEL_DIR/patches" "$KERNEL_DIR/arch/arm64/configs"
@@ -124,12 +108,6 @@ jobs:
             "$toolchains/gcc-arm32/bin" >> "$GITHUB_PATH"
           printf 'LD_LIBRARY_PATH=%s\n' "$toolchains/clang/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
-      - name: Apply SUSFS kernel patch
-        if: inputs.susfs
-        shell: bash
-        working-directory: kernel
-        run: bash scripts/prepare-susfs.sh
-
       - name: Apply NoMount integration
         if: inputs.nomount
         shell: bash
@@ -156,6 +134,7 @@ jobs:
           DROIDSPACES: ${{ inputs.droidspaces }}
           NOMOUNT: ${{ inputs.nomount }}
           NETFILTER: ${{ inputs.netfilter }}
+          BAKASU_REF: ${{ inputs.bakasu_ref }}
         run: |
           bash scripts/build-chopin-family.sh "$DEVICE" "$MANAGER" "$RUNNER_TEMP/kernel-out" 2>&1 |
             tee "$RUNNER_TEMP/kernel-build.log"
@@ -182,7 +161,6 @@ jobs:
             ${{ runner.temp }}/kernel-out/build-info.txt
             ${{ runner.temp }}/kernel-out/checksums.txt
             ${{ runner.temp }}/kernel-build.log
-            ${{ runner.temp }}/manager-apk/bakasu/**/*.apk
 
       - name: Upload failed build log
         if: failure() && steps.compile.outcome == 'failure'

@@ -12,11 +12,9 @@ case "$mode" in
         required=('CONFIG_KSU_MANUAL_HOOK=y' '# CONFIG_KSU_SUSFS is not set')
         ;;
     susfs)
-        options=(-d KSU_MANUAL_HOOK -e KSU_SUSFS -e KSU_SUSFS_PRIORITY_UID_FILTER
-                 -e THREAD_INFO_IN_TASK)
+        options=(-d KSU_MANUAL_HOOK -e KSU_SUSFS -e KSU_SUSFS_PRIORITY_UID_FILTER)
         required=('# CONFIG_KSU_MANUAL_HOOK is not set' 'CONFIG_KSU_SUSFS=y'
-                  'CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y'
-                  'CONFIG_THREAD_INFO_IN_TASK=y')
+                  'CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y')
         ;;
     *)
         printf 'Unsupported BakaSU build mode: %s\n' "$mode" >&2

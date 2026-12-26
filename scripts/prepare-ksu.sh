@@ -1,17 +1,32 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0
-# Wire BakaSU into the kernel tree.
+# Wire the selected KernelSU-family manager into the kernel tree.
 #
-# Usage: prepare-ksu.sh bakasu
+# Usage: prepare-ksu.sh {bakasu|sukisu|finasu}
 set -euo pipefail
 
 manager=${1:-}
-[[ "$manager" == bakasu ]] ||
-    { printf 'usage: prepare-ksu.sh bakasu\n' >&2; exit 2; }
+[[ -n "$manager" ]] ||
+    { printf 'usage: prepare-ksu.sh bakasu|sukisu|finasu\n' >&2; exit 2; }
 
 cd "$(dirname "$0")/.."
 
-sh scripts/prepare-bakasu.sh
+case "$manager" in
+    bakasu)
+        sh scripts/prepare-bakasu.sh
+        ;;
+    sukisu)
+        bash scripts/prepare-sukisu.sh \
+            "${SUKISU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}"
+        ;;
+    finasu)
+        bash scripts/prepare-finasu.sh "${FINASU_REF:-v2.0.6}"
+        ;;
+    *)
+        printf 'Unsupported KSU manager: %s\n' "$manager" >&2
+        exit 2
+        ;;
+esac
 
 [[ -f drivers/kernelsu/Kconfig ]] ||
     { printf 'KSU: drivers/kernelsu/Kconfig missing after %s setup\n' "$manager" >&2; exit 1; }
