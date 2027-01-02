@@ -8,7 +8,10 @@
 - FinaSU 默认解析 `master` 上最新的可用 `Build Manager` CI，并让内核驱动、APK 和
   证书全部取自同一次 CI 的提交与产物。
 - `manager_hash` 可指定 `master` 上的 7–40 位提交哈希；留空即选择最新可用 CI。
-- 4.14 上必须启用 SUSFS，内核使用 SUSFS Inline hooks；工作流默认已启用。
+- Linux 4.14 由 FinaSU 上游直接支持（实验性，ARM64 Built-In + Tracepoint）；旧的手动
+  移植补丁已全部移除，仅保留两处上游缺失的编译级修补（见下）。
+- SUSFS 为可选功能（默认开启），使用 Hwhmi 4.14 源码自带的 SUSFS v2.4.0；syscall
+  后端固定为 Tracepoint，不启用 SUSFS Inline。
 - 仅通过 `workflow_dispatch` 手动触发，不轮询上游 CI。
 
 ## 工作流
@@ -34,25 +37,36 @@ CI 构建号、提交、运行链接和 APK 校验值到构建信息中。`scrip
 请为构建仓库配置对 `LyraVoid/FinaSU` 的 Actions 产物有读取权限的
 `MANAGER_GITHUB_TOKEN` secret；未配置时无法下载私有 artifact。
 
-## 4.14 兼容补丁
+## Linux 4.14 支持
 
-当前 FinaSU 上游面向较新的内核。`scripts/prepare-finasu.sh` 会按需为 4.14 应用：
+- FinaSU 上游把 ARM64 Linux 4.14 的 **Built-In + Tracepoint** 列为实验性支持：内核内建
+  `CONFIG_KSU=y`，通过 `CONFIG_KSU_HOOK_TRACEPOINT=y` 进入 syscall 处理，不使用 LKM。
+- `scripts/configure-finasu.sh` 负责写入并在 `olddefconfig` 后校验所需配置：
+  `CONFIG_KPROBES`、`CONFIG_EXT4_FS`、`CONFIG_TMPFS`、`CONFIG_FTRACE`、
+  `CONFIG_FTRACE_SYSCALLS`、`CONFIG_KALLSYMS_ALL`，以及
+  `CONFIG_TRACEPOINTS`、`CONFIG_HAVE_SYSCALL_TRACEPOINTS`、`CONFIG_KSU_HOOK_TRACEPOINT`；
+  同时强制关闭 `CONFIG_KSU_HOOK_SUSFS_INLINE`。
+- 目标内核 UAPI 头由工作流显式执行 `make headers_install` 生成（4.14 没有
+  `CONFIG_HEADERS_INSTALL` 符号，只有更新的内核才有）。
+- 开启 SUSFS 时还会启用 `CONFIG_KSU_SUSFS=y`、`CONFIG_THREAD_INFO_IN_TASK=y` 和各项
+  SUSFS 功能开关。SUSFS 实现来自 Hwhmi 4.14 源码内已有的 v2.4.0，不需要额外内核补丁；
+  关闭 SUSFS 时只保留 Tracepoint 驱动功能。
+- `scripts/prepare-finasu.sh` 只检出与 CI 相同提交的 FinaSU 源码、替换内核树自带的
+  `drivers/kernelsu`，然后运行上游 `kernel/setup.sh`；分支不再携带 `patches/`。
+- 当前上游代码（已用 CI 最新提交 `8b39a54837` 验证）在 Chopin 的 4.14 厂商树上仍有
+  两处小缺口：`kernel_umount.c` 依赖 `ratelimit.h` 但未包含，以及旧 arm64 页表没有
+  `__pud_to_phys` / `__pmd_to_phys`。`prepare-finasu.sh` 会用幂等判断补上这两处（仅
+  2 个 hunk）；上游修复后会自动跳过。
 
-```text
-patches/finasu-4.14-legacy-selinux.patch
-patches/finasu-pre-5.10-patch-memory.patch
-patches/finasu-pre-5.10-susfs-compat.patch
-patches/finasu-pre-5.6-path-hide.patch
-```
+上游文档列出的旧内核限制（源码与构建层面，未做真机验证）：
 
-这些补丁处理旧 SELinux policy API、pre-4.17 syscall ABI、旧 fsnotify、页表与内存
-刷新、nofault 用户拷贝、旧 SUSFS 调用点等差异；`path_hide` 在缺少 `openat2` 的旧
-内核上通过 FinaSU 自带 stub 报告为不支持。可选的 BakaSU SELinux Hide 移植只对
-`patches/finasu-bakasu-selinux-hide-4.14.allowlist` 中的提交尝试启用。
-
-SUSFS v2.4 已包含在 Hwhmi 4.14 源码中，因此回切后不再应用 4.19 内核源码的 SUSFS
-补丁。若 FinaSU 上游 API 发生变化，兼容补丁需要同步更新；准备脚本会在补丁不适用或
-配置不满足时直接失败，不会退回到不匹配的旧管理器版本。
+- ARM64 4.14 没有 `pt_regs` 系统调用包装时，Netisolate、path hide 和原厂模块加载过滤
+  不可用。
+- 走旧版 SELinux policy 接口时仍可修改策略，但 SELinux 状态隐藏不可用。
+- 缺少 `path_umount` 时内核卸载不可用，由用户态处理；缺少安全匿名 inode 支持时 TTY
+  保留原文件描述符。
+- 具体功能取决于目标内核提供的接口；preinit 需要目标内核 UAPI 头
+  （工作流会执行 `headers_install`，`CONFIG_TMPFS` 已启用）。
 
 ## 其余功能
 
@@ -61,8 +75,8 @@ SUSFS v2.4 已包含在 Hwhmi 4.14 源码中，因此回切后不再应用 4.19 
   xtables 扩展配置。
 - **Droidspaces-OSS**：可选配置片段，默认关闭。
 - **Re:Kernel / KPatch-Next**：仅在完整构建工作流中启用，可生成并发布 AnyKernel3。
-- **构建信息**：记录实际内核提交、FinaSU CI 构建号/提交/链接、SUSFS 状态以及
-  `selinux_hide` 状态。
+- **构建信息**：记录实际内核提交、FinaSU CI 构建号/提交/链接、SUSFS 状态、内核版本和
+  关键配置。
 
 ## 构建环境
 

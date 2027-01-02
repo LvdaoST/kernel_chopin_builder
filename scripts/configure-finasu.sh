@@ -1,6 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0
 # Apply FinaSU options on top of the merged kernel configuration.
+#
+# Linux 4.14 is supported upstream as Built-In + Tracepoint (experimental).
+# SUSFS is an optional feature on top of that backend; SUSFS Inline requires
+# direct call sites that the 4.14 Chopin tree does not provide.
 set -euo pipefail
 
 config=$1
@@ -19,15 +23,19 @@ if [[ "$susfs" == true ]] &&
 fi
 
 options=(-e MODULES -e KSU -e KALLSYMS -e KALLSYMS_ALL -e DEBUG_KERNEL
-         -e FTRACE -e KPROBES -e KRETPROBES -e KPROBE_EVENTS -e EXT4_FS
-         -e SECURITY -e SECURITY_NETWORK -e SECURITY_SELINUX)
+         -e KPROBES -e KRETPROBES -e KPROBE_EVENTS -e EXT4_FS
+         -e TMPFS -e FTRACE -e FTRACE_SYSCALLS
+         -e SECURITY -e SECURITY_NETWORK -e SECURITY_SELINUX
+         -e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
 required=(CONFIG_MODULES=y CONFIG_KSU=y CONFIG_KALLSYMS=y CONFIG_KALLSYMS_ALL=y
           CONFIG_DEBUG_KERNEL=y CONFIG_KPROBES=y CONFIG_KRETPROBES=y
-          CONFIG_EXT4_FS=y CONFIG_SECURITY_SELINUX=y)
+          CONFIG_KPROBE_EVENTS=y CONFIG_EXT4_FS=y CONFIG_TMPFS=y
+          CONFIG_FTRACE=y CONFIG_FTRACE_SYSCALLS=y
+          CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
+          CONFIG_KSU_HOOK_TRACEPOINT=y CONFIG_SECURITY_SELINUX=y)
 
 if [[ "$susfs" == true ]]; then
     options+=(-e KSU_SUSFS -e THREAD_INFO_IN_TASK
-              -d KSU_HOOK_TRACEPOINT -e KSU_HOOK_SUSFS_INLINE
               -e KSU_SUSFS_SUS_PATH -e KSU_SUSFS_SUS_MOUNT
               -e KSU_SUSFS_SUS_KSTAT -e KSU_SUSFS_SPOOF_UNAME
               -e KSU_SUSFS_ENABLE_LOG -e KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
@@ -35,7 +43,6 @@ if [[ "$susfs" == true ]]; then
               -e KSU_SUSFS_OPEN_REDIRECT -e KSU_SUSFS_SUS_MAP
               -e KSU_SUSFS_PRIORITY_UID_FILTER)
     required+=(CONFIG_KSU_SUSFS=y CONFIG_THREAD_INFO_IN_TASK=y
-               CONFIG_KSU_HOOK_SUSFS_INLINE=y
                CONFIG_KSU_SUSFS_SUS_PATH=y CONFIG_KSU_SUSFS_SUS_MOUNT=y
                CONFIG_KSU_SUSFS_SUS_KSTAT=y CONFIG_KSU_SUSFS_SPOOF_UNAME=y
                CONFIG_KSU_SUSFS_ENABLE_LOG=y
@@ -44,11 +51,8 @@ if [[ "$susfs" == true ]]; then
                CONFIG_KSU_SUSFS_OPEN_REDIRECT=y CONFIG_KSU_SUSFS_SUS_MAP=y
                CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y)
 else
-    options+=(-d KSU_SUSFS -e KSU_HOOK_TRACEPOINT -d KSU_HOOK_SUSFS_INLINE)
+    options+=(-d KSU_SUSFS)
 fi
-
-required+=(CONFIG_FTRACE=y CONFIG_KPROBE_EVENTS=y CONFIG_TRACING=y
-           CONFIG_TRACEPOINTS=y CONFIG_HAVE_SYSCALL_TRACEPOINTS=y)
 
 scripts/config --file "$config" "${options[@]}"
 requested_susfs_state=$(scripts/config --file "$config" -s KSU_SUSFS)
@@ -65,3 +69,8 @@ for setting in "${required[@]}"; do
         exit 1
     fi
 done
+
+if grep -Fxq 'CONFIG_KSU_HOOK_SUSFS_INLINE=y' "$config"; then
+    printf 'FinaSU: SUSFS Inline must stay disabled on 4.14; use the Tracepoint backend\n' >&2
+    exit 1
+fi

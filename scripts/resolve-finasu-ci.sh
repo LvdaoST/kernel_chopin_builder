@@ -76,7 +76,7 @@ PY
 done
 
 run_id=""
-while read -r candidate_id run_number commit run_url conclusion; do
+while read -r candidate_id run_number commit candidate_url conclusion; do
     api_get \
         "https://api.github.com/repos/LyraVoid/FinaSU/actions/runs/$candidate_id/jobs?per_page=100" \
         "$tmp/jobs.json"
@@ -111,6 +111,7 @@ PY
     [[ -n $candidate_artifact ]] || continue
 
     run_id=$candidate_id
+    run_url=$candidate_url
     artifact_id=$candidate_artifact
     if [[ $conclusion != success ]]; then
         printf 'Accepting FinaSU run %s: workflow=%s, build-manager and repack-manager succeeded\n' \

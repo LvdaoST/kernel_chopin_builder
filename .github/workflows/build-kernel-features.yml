@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       susfs:
-        description: '启用 SUSFS / Enable SUSFS（4.14 上的 FinaSU 必须开启）'
+        description: '启用 SUSFS / Enable SUSFS（可选；4.14 使用 Built-In Tracepoint）'
         type: boolean
         default: true
       manager_hash:
@@ -116,16 +116,11 @@ jobs:
           # Overlay the build tooling this repository owns on top of the
           # upstream source tree. Source files always come from the fork.
           cp -a scripts/*.sh "$KERNEL_DIR/scripts/"
-          mkdir -p "$KERNEL_DIR/patches" "$KERNEL_DIR/arch/arm64/configs"
-          cp -a patches/. "$KERNEL_DIR/patches/"
+          mkdir -p "$KERNEL_DIR/arch/arm64/configs"
           cp -a arch/arm64/configs/*.config "$KERNEL_DIR/arch/arm64/configs/"
 
           printf 'source=%s\nref=%s\ncommit=%s\n' "$KERNEL_REPO" "$KERNEL_REF" \
             "$(git -C "$KERNEL_DIR" rev-parse HEAD)"
-          if [[ -f "$KERNEL_DIR/drivers/kernelsu/Kconfig" ]]; then
-            printf 'BakaSU ready: %s\n' \
-              "$(git -C "$KERNEL_DIR/drivers/kernelsu" rev-parse --short HEAD)"
-          fi
 
       - name: Install build dependencies
         run: |
@@ -257,7 +252,7 @@ jobs:
           {
             echo '### chopin / finasu / susfs=${{ inputs.susfs }} / ${{ inputs.integrations }}'
             echo '```'
-            grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|IKCONFIG_PROC|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|NOMOUNT|NETFILTER|NF_TABLES|BRIDGE_NETFILTER|NF_CONNTRACK|IP6_NF_NAT|KEYS|LOCALVERSION)' \
+            grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|IKCONFIG_PROC|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_HOOK_TRACEPOINT|KSU_HOOK_SUSFS_INLINE|KSU_TAMPER_SYSCALL_TABLE|KPM|THREAD_INFO_IN_TASK|NOMOUNT|NETFILTER|NF_TABLES|BRIDGE_NETFILTER|NF_CONNTRACK|IP6_NF_NAT|KEYS|LOCALVERSION)' \
               "$RUNNER_TEMP/kernel-out/.config" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

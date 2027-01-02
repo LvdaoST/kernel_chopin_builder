@@ -67,32 +67,28 @@ flock 9
 
 unset KBUILD_KSU
 root_commit=none
-if [[ "$manager" != stock ]]; then
-    finasu_ready=false
-    if [[ -n ${FINASU_REF:-} && -f drivers/kernelsu/Kconfig && -f .selinux-hide-status ]]; then
-        prepared_commit=$(git -C drivers/kernelsu rev-parse HEAD 2>/dev/null || true)
-        case "$prepared_commit" in
-            "${FINASU_REF}"*) finasu_ready=true ;;
-        esac
-    fi
-    if [[ $finasu_ready == true ]]; then
-        printf 'Using prepared FinaSU checkout (%s)\n' "$prepared_commit"
-    else
-        bash scripts/prepare-ksu.sh "$manager"
-    fi
-    export KBUILD_KSU=1
-    root_commit=${MANAGER_CI_COMMIT:-$(git -C drivers/kernelsu rev-parse HEAD)}
+finasu_ready=false
+if [[ -n ${FINASU_REF:-} && -f drivers/kernelsu/Kconfig ]]; then
+    prepared_commit=$(git -C drivers/kernelsu rev-parse HEAD 2>/dev/null || true)
+    case "$prepared_commit" in
+        "${FINASU_REF}"*) finasu_ready=true ;;
+    esac
 fi
+if [[ $finasu_ready == true ]]; then
+    printf 'Using prepared FinaSU checkout (%s)\n' "$prepared_commit"
+else
+    bash scripts/prepare-ksu.sh "$manager"
+fi
+export KBUILD_KSU=1
+root_commit=${MANAGER_CI_COMMIT:-$(git -C drivers/kernelsu rev-parse HEAD)}
 
 mkdir -p "$output"
 kmake=(make O="$output" ARCH=arm64 CC=clang LD=ld.lld
        CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android-
        CROSS_COMPILE_ARM32=arm-linux-androideabi- CROSS_COMPILE_COMPAT=arm-linux-androideabi-)
-if [[ "$manager" == finasu ]]; then
-    # FinaSU's preinit runner needs $(objtree)/usr/include and must not be
-    # silently skipped.
-    kmake+=(KSU_REQUIRE_PREINIT=1)
-fi
+# FinaSU's preinit runner needs $(objtree)/usr/include and must not be
+# silently skipped.
+kmake+=(KSU_REQUIRE_PREINIT=1)
 if [[ -n "${KSU_EXPECTED_SIZE:-}" ]]; then
     kmake+=("KSU_EXPECTED_SIZE=$KSU_EXPECTED_SIZE")
 fi
@@ -134,24 +130,7 @@ if (( ${#fragments[@]} > 0 )); then
     "${kmake[@]}" olddefconfig
 fi
 
-if [[ "$manager" == stock ]]; then
-    # Sources that vendor BakaSU keep CONFIG_KSU=y in their defconfig, so a
-    # stock build has to strip it before compiling.
-    if grep -Eq '^CONFIG_KSU(_[A-Z0-9_]+)?=[ym]$' "$output/.config"; then
-        scripts/config --file "$output/.config" -d KSU
-        "${kmake[@]}" olddefconfig
-    fi
-    if grep -Eq '^CONFIG_KSU(_[A-Z0-9_]+)?=[ym]$' "$output/.config"; then
-        printf 'Stock config unexpectedly enables BakaSU\n' >&2
-        exit 1
-    fi
-else
-    case "$manager" in
-        finasu)
-            bash scripts/configure-finasu.sh "$output/.config" "$susfs" "${kmake[@]}"
-            ;;
-    esac
-fi
+bash scripts/configure-finasu.sh "$output/.config" "$susfs" "${kmake[@]}"
 
 
 # Optional custom kernel name. Everything after the numeric version is
@@ -191,7 +170,7 @@ if [[ -n "$localversion" ]]; then
     printf 'kernel name suffix: %s (EXTRAVERSION cleared, LOCALVERSION_AUTO off)\n' "$lv"
 fi
 
-# Every requested feature must survive olddefconfig/configure-bakasu, or the
+# Every requested feature must survive olddefconfig/configure-finasu, or the
 # build would silently produce a kernel without it.
 declare -a required=()
 if [[ "$droidspaces" == true ]]; then
@@ -232,13 +211,12 @@ fi
 test -s "$output/arch/arm64/boot/Image.gz-dtb"
 
 kernel_release=$(cat "$output/include/config/kernel.release" 2>/dev/null || echo unknown)
-selinux_hide=$(cat .selinux-hide-status 2>/dev/null || echo unavailable)
 {
-    printf 'device=%s\nmanager=%s\nmanager_build=%s\nmanager_commit=%s\nmanager_ci_url=%s\nsusfs=%s\nintegrations=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\nkernel_release=%s\nlocalversion=%s\nselinux_hide=%s\n' \
+    printf 'device=%s\nmanager=%s\nmanager_build=%s\nmanager_commit=%s\nmanager_ci_url=%s\nsusfs=%s\nintegrations=%s\nkernel_commit=%s\nroot_commit=%s\ndroidspaces=%s\nnomount=%s\nnetfilter=%s\nkernel_release=%s\nlocalversion=%s\n' \
         "$device" "$manager" "${MANAGER_CI_BUILD_NUMBER:-unknown}" "${MANAGER_CI_COMMIT:-unknown}" \
         "${MANAGER_CI_URL:-unknown}" "$susfs" "$integrations" "$(git rev-parse HEAD)" \
         "$root_commit" "$droidspaces" "$nomount" "$netfilter" "$kernel_release" \
-        "$localversion" "$selinux_hide"
-    grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_SUSFS_INLINE_HOOK|KSU_HOOK_TRACEPOINT|KSU_TAMPER_SYSCALL_TABLE|KPM|THREAD_INFO_IN_TASK|NOMOUNT|KEYS|LOCALVERSION)=' \
+        "$localversion"
+    grep -E '^CONFIG_(REKERNEL|KALLSYMS|KALLSYMS_ALL|DEBUG_KERNEL|IKCONFIG|FREEZER|CGROUP_FREEZER|KSU|KSU_SUSFS|KSU_HOOK_TRACEPOINT|KSU_HOOK_SUSFS_INLINE|KSU_TAMPER_SYSCALL_TABLE|KPM|THREAD_INFO_IN_TASK|NOMOUNT|KEYS|LOCALVERSION)=' \
         "$output/.config" | sort
 } > "$output/build-info.txt"

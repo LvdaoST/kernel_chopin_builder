@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       susfs:
-        description: Enable SUSFS (required for FinaSU on 4.14)
+        description: Enable SUSFS (optional; 4.14 uses the built-in Tracepoint backend)
         type: boolean
         default: true
       manager_hash:
@@ -81,8 +81,7 @@ jobs:
           git -C "$KERNEL_DIR" submodule update --init --recursive --depth=1
 
           cp -a scripts/*.sh "$KERNEL_DIR/scripts/"
-          mkdir -p "$KERNEL_DIR/patches" "$KERNEL_DIR/arch/arm64/configs"
-          cp -a patches/. "$KERNEL_DIR/patches/"
+          mkdir -p "$KERNEL_DIR/arch/arm64/configs"
           cp -a arch/arm64/configs/*.config "$KERNEL_DIR/arch/arm64/configs/"
 
           printf 'source=%s\nref=%s\ncommit=%s\n' "$KERNEL_REPO" "$KERNEL_REF" \
